@@ -3,6 +3,9 @@ package com.odeysys.common.flight.search;
 import com.odeysys.common.flight.connector.ShoppingConnector;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.FlightSearchQuery;
+import com.odeysys.common.flight.pricing.OfferPricer;
+import com.odeysys.common.flight.pricing.PricingDataRepository;
+import com.odeysys.common.settings.SystemSettingService;
 import com.odeysys.common.flight.supplier.SupplierAccount;
 import com.odeysys.common.flight.supplier.SupplierAccountRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -33,26 +36,42 @@ import java.util.concurrent.TimeoutException;
 @Service
 public class FlightSearchService {
 
+    static final String FILTER_BY_CABIN_ALLOWED = "FILTER_BY_CABIN_ALLOWED";
+
     private final SupplierAccountRepository accounts;
     private final List<ShoppingConnector> connectors;
     private final OfferStore offerStore;
+    private final OfferPricer pricer;
+    private final SystemSettingService settings;
+    private final BlackoutFlights blackoutFlights;
+    private final PricingDataRepository referenceData;
     private final Duration deadline;
     private final Semaphore permits;
 
     public FlightSearchService(SupplierAccountRepository accounts, List<ShoppingConnector> connectors,
-                               OfferStore offerStore,
+                               OfferStore offerStore, OfferPricer pricer, SystemSettingService settings,
+                               BlackoutFlights blackoutFlights, PricingDataRepository referenceData,
                                @Value("${odeysys.flight.search.deadline:75s}") Duration deadline,
                                @Value("${odeysys.flight.search.max-concurrent:50}") int maxConcurrent) {
         this.accounts = accounts;
         this.connectors = List.copyOf(connectors);
         this.offerStore = offerStore;
+        this.pricer = pricer;
+        this.settings = settings;
+        this.blackoutFlights = blackoutFlights;
+        this.referenceData = referenceData;
         this.deadline = deadline;
         this.permits = new Semaphore(maxConcurrent);
     }
 
     /** Who searches; offers are stored for this agency and user. */
+    /**
+     * @param countryId    session country (pricing rules); @param bookingFrom session bookingFrom;
+     * @param decimalCount session currency decimal count (pricing rounding)
+     */
     public record Searcher(int agencyGroupId, int branchGroupId, String agencyCode, int userId,
-                           String agencyCurrency, String correlationId) {
+                           String agencyCurrency, String correlationId, String countryId, Integer bookingFrom,
+                           int decimalCount) {
     }
 
     /** @param offers by offer id, in supplier then supplier order; @param errors one line per failed account */
@@ -127,12 +146,46 @@ public class FlightSearchService {
                 }
             }
             errors.forEach(error -> log.warn("[FlightSearchService][run] {}", error));
-            return new Outcome(true, store(searcher, query, SearchResultFilter.apply(offers, query.tripType())),
+            Map<Integer, String> credentialNames = new java.util.HashMap<>();
+            searchAccounts.forEach(a -> credentialNames.put(a.credentialId(), a.credentialName()));
+            List<FlightOffer> priced = pricer.price(offers, new OfferPricer.Context(searcher.countryId(),
+                    searcher.agencyGroupId(), String.valueOf(searcher.branchGroupId()), searcher.userId(),
+                    searcher.bookingFrom(), searcher.decimalCount(), searcher.agencyCurrency(), query,
+                    credentialNames, java.time.LocalDate.now()));
+            priced = removeBlacklisted(priced, query);
+            priced = applyResultFilters(priced, query);
+            return new Outcome(true, store(searcher, query, SearchResultFilter.apply(priced, query.tripType())),
                     List.copyOf(errors));
         } finally {
             // Not close(): it would wait for suppliers still reading past the deadline.
             executor.shutdownNow();
         }
+    }
+
+    /** Legacy blacklist ({@code TT_TS_BLACKLIST_FLIGHTS}), search only: legacy upselling did not apply it. */
+    private List<FlightOffer> removeBlacklisted(List<FlightOffer> offers, FlightSearchQuery query) {
+        List<BlackoutFlights.Rule> rules = blackoutFlights.activeRules();
+        if (rules.isEmpty() || offers.isEmpty()) {
+            return offers;
+        }
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        offers.forEach(o -> o.journeys().forEach(j -> j.segments().forEach(s -> {
+            codes.add(s.origin());
+            codes.add(s.destination());
+        })));
+        Map<String, String> countries = new java.util.HashMap<>();
+        referenceData.airports(codes).forEach((code, airport) -> {
+            if (airport.countryId() != null) {
+                countries.put(code, String.valueOf(airport.countryId()));
+            }
+        });
+        return BlackoutFlights.filter(offers, query, rules, countries);
+    }
+
+    /** Legacy order after pricing: baggage-only, then the cabin filter when the setting is on. */
+    List<FlightOffer> applyResultFilters(List<FlightOffer> offers, FlightSearchQuery query) {
+        List<FlightOffer> result = query.baggageFareOnly() ? ResultFilters.baggageOnly(offers, query.tripType()) : offers;
+        return settings.isActionEnabled(FILTER_BY_CABIN_ALLOWED) ? ResultFilters.cabin(result, query) : result;
     }
 
     private Map<String, FlightOffer> store(Searcher searcher, FlightSearchQuery query, List<FlightOffer> offers) {

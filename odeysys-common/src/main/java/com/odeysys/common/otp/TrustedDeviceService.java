@@ -1,5 +1,6 @@
 package com.odeysys.common.otp;
 
+import com.odeysys.common.jdbc.JdbcTimes;
 import com.odeysys.common.settings.SystemSettingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -73,7 +74,7 @@ public class TrustedDeviceService {
                         ORDER BY CREATION_TIME DESC LIMIT 1""")
                 .params(userId, fingerprint)
                 .query((rs, i) -> {
-                    Timestamp expiry = rs.getTimestamp(2);
+                    Timestamp expiry = JdbcTimes.timestamp(rs, 2);
                     return new Device(rs.getInt(1), expiry == null ? null : expiry.toLocalDateTime());
                 })
                 .optional();

@@ -26,7 +26,7 @@ class SearchResultFilterTest {
         return new FlightOffer("S", 0, 1, null, List.of(journey), List.of(),
                 new FlightOffer.Price(BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal(total), "EGP",
                         BigDecimal.ZERO, "EGP", BigDecimal.ONE),
-                null, null, false, lcc, new SupplierOfferState("ndc", "X", "EGY", "r", "o", List.of("J")));
+                null, null, false, lcc, new SupplierOfferState("ndc", "X", "EGY", "r", "o", List.of("J")), null);
     }
 
     @Test
@@ -55,7 +55,7 @@ class SearchResultFilterTest {
                 second.fare());
         FlightOffer broken = new FlightOffer("S", 0, 1, null,
                 List.of(new FlightOffer.Journey("AAA", "BBB", 1, "Economy", "MS", List.of(first, early), j.fare())),
-                List.of(), ok.price(), null, null, false, true, ok.state());
+                List.of(), ok.price(), null, null, false, true, ok.state(), null);
 
         assertThat(SearchResultFilter.apply(List.of(free, ok, broken), TripType.ONE_WAY)).containsExactly(ok);
     }

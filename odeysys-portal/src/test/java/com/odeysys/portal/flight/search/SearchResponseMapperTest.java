@@ -52,7 +52,7 @@ class SearchResponseMapperTest {
                 new FlightOffer.Price(new BigDecimal("1000.123"), new BigDecimal("234.5"), new BigDecimal(total), "EGP",
                         BigDecimal.TEN, "USD", BigDecimal.ONE),
                 new FlightOffer.Penalty(new BigDecimal("100"), true, ""), null, false, true,
-                new SupplierOfferState("ndc", "EgyptAir", "EGY", "r", "o", List.of("J1")));
+                new SupplierOfferState("ndc", "EgyptAir", "EGY", "r", "o", List.of("J1")), null);
     }
 
     @Test
@@ -105,6 +105,32 @@ class SearchResponseMapperTest {
         assertThat(json.get("context").get("projectName").asString()).isEqualTo("Wonder Travel");
         assertThat(json.get("context").has("cabinClassMessage")).isFalse();
         assertThat(json.get("roundUpStatus").asBoolean()).isFalse();
+    }
+
+    @Test
+    void pricedOfferShowsLegacyPriceBreakdown() {
+        FlightOffer net = offer("1234.5", List.of(journey("CAI", "DXB", LocalDateTime.of(2027, 1, 10, 8, 0), "910", 240)));
+        FlightOffer priced = net.withPricing(new FlightOffer.Pricing(
+                Map.of(PaxType.ADT, new FlightOffer.PaxCharges(new BigDecimal("50"), new BigDecimal("20"),
+                        new BigDecimal("5"))),
+                new BigDecimal("50"), new BigDecimal("20"), new BigDecimal("5"), new BigDecimal("1289.5"),
+                new BigDecimal("30"), new FlightOffer.DiscountOffer(77, "/img.png", "Deal")));
+
+        JsonNode offer = jsonMapper.valueToTree(mapper.map(Map.of("o1", priced), TripType.ONE_WAY, 1, 2))
+                .get("searchOffers").get("offers").get("o1");
+
+        JsonNode price = offer.get("priceDetails");
+        // base 1000.123 + markup 50 + agency markup 30
+        assertThat(price.get("totalBaseAmount").get("amount").decimalValue()).isEqualByComparingTo("1080.12");
+        assertThat(price.get("discountAmount").get("amount").decimalValue()).isEqualByComparingTo("20.00");
+        assertThat(price.get("serviceChargeAmount").get("amount").decimalValue()).isEqualByComparingTo("5.00");
+        // selling 1289.5 + agency 30 - discount 20
+        assertThat(price.get("totalOfferAmount").get("amount").decimalValue()).isEqualByComparingTo("1299.50");
+        assertThat(price.get("discountOffer").get("id").asInt()).isEqualTo(77);
+        JsonNode pax = offer.get("passengerFareBreakdowns").get(0);
+        // 1000.123 + 50 + all of the agency markup (1 of 1 passenger)
+        assertThat(pax.get("totalBaseAmount").get("amount").decimalValue()).isEqualByComparingTo("1080.12");
+        assertThat(pax.get("totalBaseWithDiscountAmount").get("amount").decimalValue()).isEqualByComparingTo("1060.12");
     }
 
     @Test

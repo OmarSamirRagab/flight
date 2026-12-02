@@ -60,6 +60,22 @@ public final class FlightSearchDtos {
     public record PreferAirline(String airlineCode, String airlineName) {
     }
 
+    // ---- branded fares (legacy UpsellingRequestDto / UpsellingResponseDto) ----
+
+    /** Only the offer id (the key of {@code selectedOffer.offers}) is used; the rest is the browser's copy. */
+    public record UpsellingRequest(SelectedOffer selectedOffer, UpsellingFilters filters) {
+    }
+
+    public record SelectedOffer(Map<String, Object> offers) {
+    }
+
+    public record UpsellingFilters(@JsonProperty("isBaggageFareOnly") boolean isBaggageFareOnly) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record UpsellingResponse(boolean upsellingSupported, OffersResponse upsellingOffers) {
+    }
+
     // ---- response (legacy SearchResponseDto) ----
 
     public record SearchResponse(OffersResponse searchOffers, Map<String, Object> groupedOffers,
@@ -149,6 +165,10 @@ public final class FlightSearchDtos {
     }
 
     public record Money(BigDecimal amount, String currency) {
+    }
+
+    /** Legacy {@code DiscountOfferDto}. */
+    public record DiscountOffer(Integer id, String imagePath, String description) {
     }
 
     public record TaxType(String code, Money amount) {

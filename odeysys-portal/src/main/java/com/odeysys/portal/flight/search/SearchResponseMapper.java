@@ -88,6 +88,7 @@ public class SearchResponseMapper {
             }
 
             List<PassengerFareBreakdown> breakdowns = new ArrayList<>();
+            int totalPax = offer.paxFares().stream().mapToInt(FlightOffer.PaxFare::count).sum();
             for (FlightOffer.PaxFare paxFare : offer.paxFares()) {
                 List<SegmentDetailsType> details = new ArrayList<>();
                 for (int j = 0; j < offer.journeys().size(); j++) {
@@ -107,11 +108,17 @@ public class SearchResponseMapper {
                     }
                 }
                 String currency = offer.price().currency();
-                BigDecimal zero = BigDecimal.ZERO;
+                // Legacy PaxPriceCalculation: base + type markup + the passengers' share of the agency markup.
+                FlightOffer.PaxCharges charges = pricing(offer).of(paxFare.type());
+                double agencyShare = totalPax == 0 ? 0
+                        : pricing(offer).agencyMarkup().doubleValue() / totalPax * paxFare.count();
+                BigDecimal paxBase = BigDecimal.valueOf(paxFare.base().doubleValue() + charges.markup().doubleValue()
+                        + agencyShare);
                 breakdowns.add(new PassengerFareBreakdown(paxFare.type().name(), paxFare.count(),
-                        rounding.plain(paxFare.taxes(), currency), rounding.plain(paxFare.base(), currency),
-                        rounding.plain(paxFare.base(), currency), rounding.plain(zero, currency),
-                        rounding.plain(zero, currency), penalty(offer.changeFee(), "ChangeFee"),
+                        rounding.plain(paxFare.taxes(), currency), rounding.plain(paxBase, currency),
+                        rounding.plain(paxBase.subtract(charges.discount()), currency),
+                        rounding.plain(charges.discount(), currency),
+                        rounding.plain(charges.serviceCharge(), currency), penalty(offer.changeFee(), "ChangeFee"),
                         penalty(offer.cancelFee(), "CancelFee"), details));
             }
 
@@ -130,24 +137,47 @@ public class SearchResponseMapper {
                 decimalCount == 0);
     }
 
+    /**
+     * Legacy {@code OfferPriceCalculation}: base includes the rule markup and the agency markup; the offer total is
+     * selling price + agency markup - discount. The agent's on-the-fly markup is 0 in search.
+     */
+    /** Offers only (no grouping), for branded fares. */
+    public OffersResponse mapOffers(Map<String, FlightOffer> offers, TripType tripType, int roundUpStatus,
+                                    int decimalCount) {
+        return map(offers, tripType, roundUpStatus, decimalCount).searchOffers();
+    }
+
     private PriceDetailsType priceDetails(FlightOffer offer, Rounding rounding) {
         FlightOffer.Price price = offer.price();
+        FlightOffer.Pricing pricing = pricing(offer);
         String currency = price.currency();
-        BigDecimal withoutRules = price.taxes().add(price.base());
+        BigDecimal base = BigDecimal.valueOf(price.base().doubleValue() + pricing.markup().doubleValue()
+                + pricing.agencyMarkup().doubleValue());
+        BigDecimal withoutRules = price.taxes().add(base);
+        BigDecimal total = offer.sellingTotal();
+        FlightOffer.DiscountOffer discountOffer = pricing.offer();
         return new PriceDetailsType(
                 rounding.plain(price.taxes(), currency),
-                rounding.plain(price.base(), currency),
-                rounding.plain(BigDecimal.ZERO, currency),
-                rounding.plain(BigDecimal.ZERO, currency),
+                rounding.plain(base, currency),
+                rounding.plain(pricing.discount(), currency),
+                rounding.plain(pricing.serviceCharge(), currency),
                 rounding.plain(withoutRules, currency),
-                rounding.plain(withoutRules, currency),
-                rounding.plain(withoutRules, currency),
+                rounding.plain(withoutRules.subtract(pricing.discount()), currency),
+                rounding.plain(withoutRules.add(pricing.serviceCharge()), currency),
                 null,
-                rounding.offer(price.total(), currency),
-                rounding.ceilToUnit(price.total(), currency),
+                rounding.offer(total, currency),
+                rounding.ceilToUnit(total, currency),
                 rounding.plain(BigDecimal.ZERO, currency),
-                null,
+                discountOffer == null ? null : new FlightSearchDtos.DiscountOffer(discountOffer.id(),
+                        discountOffer.imagePath(), discountOffer.description()),
                 null);
+    }
+
+    private static final FlightOffer.Pricing NO_PRICING = new FlightOffer.Pricing(Map.of(), BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null);
+
+    private static FlightOffer.Pricing pricing(FlightOffer offer) {
+        return offer.pricing() == null ? NO_PRICING : offer.pricing();
     }
 
     /** Legacy {@code FlightOptionPopulator}: refundable from the credential display name. */

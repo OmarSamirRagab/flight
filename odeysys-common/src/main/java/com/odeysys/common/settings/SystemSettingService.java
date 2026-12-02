@@ -23,6 +23,11 @@ public class SystemSettingService {
                 .list().stream().findFirst();
     }
 
+    /** Legacy {@code isActionEnabled}: the value is exactly "1". */
+    public boolean isActionEnabled(String actionKey) {
+        return getValue(actionKey).map("1"::equals).orElse(false);
+    }
+
     public int getRequiredInt(String actionKey) {
         String value = getValue(actionKey)
                 .orElseThrow(() -> new IllegalStateException("Missing TT_TS_SETTINGS key " + actionKey));

@@ -227,6 +227,27 @@ class NdcShoppingConnectorTest {
     }
 
     @Test
+    void upsellSendsSelectedOfferAndMapsUpsellOffers() {
+        when(client.post(any(), eq("/api/FlightSearch/UpSelling"), any(), eq(NdcSearchApi.UpsellResponse.class), any()))
+                .thenReturn(jsonMapper.readValue(RESPONSE.replace("\"offers\"", "\"upsellOffers\""),
+                        NdcSearchApi.UpsellResponse.class));
+        SupplierAccount ajet = account("AJet", Map.of());
+        assertThat(connector.supportsUpsell(ajet)).isTrue();
+        assertThat(connector.supportsUpsell(account("EgyptAirEgy", Map.of()))).isFalse();
+
+        ShoppingConnector.Result result = connector.upsell(ajet, roundTrip(),
+                new com.odeysys.common.flight.model.SupplierOfferState("ndc", "AJet", "EGY", "resp-0", "OFF-0", List.of()),
+                new ShoppingConnector.Context("EGP", "c"));
+
+        ArgumentCaptor<NdcSearchApi.UpsellRequest> request = ArgumentCaptor.forClass(NdcSearchApi.UpsellRequest.class);
+        org.mockito.Mockito.verify(client).post(any(), eq("/api/FlightSearch/UpSelling"), request.capture(), any(), eq("c"));
+        assertThat(request.getValue()).isEqualTo(new NdcSearchApi.UpsellRequest("AJet", "EGY", "resp-0", "OFF-0"));
+        assertThat(result.error()).isNull();
+        assertThat(result.offers()).hasSize(1);
+        assertThat(result.offers().getFirst().state().offerId()).isEqualTo("OFF-1");
+    }
+
+    @Test
     void supplierErrorIsReturnedNotThrown() {
         when(client.post(any(), anyString(), any(), any(), any())).thenThrow(new NdcIntegrationClient.NdcCallException(
                 409, "{\"errorCode\":\"E1\",\"errorMessage\":\"No flights\"}", "x", null));
@@ -257,6 +278,6 @@ class NdcShoppingConnectorTest {
         return new FlightOffer(offer.supplierName(), offer.supplierType(), offer.credentialId(), offer.refundableInfo(),
                 offer.journeys(), offer.paxFares(), new FlightOffer.Price(p.base(), p.taxes(), new BigDecimal(total),
                 p.currency(), p.supplierTotal(), p.supplierCurrency(), p.rate()), offer.changeFee(), offer.cancelFee(),
-                offer.multiCarrier(), offer.lcc(), offer.state());
+                offer.multiCarrier(), offer.lcc(), offer.state(), offer.pricing());
     }
 }

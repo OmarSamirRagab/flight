@@ -1,5 +1,6 @@
 package com.odeysys.portal.traveller;
 
+import com.odeysys.common.jdbc.JdbcTimes;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.odeysys.common.settings.SystemSettingService;
@@ -96,9 +97,9 @@ public class PaxSearchController {
                             gender == null ? null : (gender == 1 ? "Female" : gender == 0 ? "Male" : ""), gender,
                             nationality == null ? null : nationality.name(),
                             nationality == null ? null : nationality.code(), nationalityId,
-                            document("NationalId", rs.getString(13), rs.getTimestamp(14), rs.getObject(15, Integer.class), countries),
-                            document("IQAMA", rs.getString(16), rs.getTimestamp(17), rs.getObject(18, Integer.class), countries),
-                            document("Passport", rs.getString(19), rs.getTimestamp(20), rs.getObject(21, Integer.class), countries),
+                            document("NationalId", rs.getString(13), JdbcTimes.timestamp(rs, 14), rs.getObject(15, Integer.class), countries),
+                            document("IQAMA", rs.getString(16), JdbcTimes.timestamp(rs, 17), rs.getObject(18, Integer.class), countries),
+                            document("Passport", rs.getString(19), JdbcTimes.timestamp(rs, 20), rs.getObject(21, Integer.class), countries),
                             showStoredEmail ? rs.getString(9) : user.getEmail(),
                             (phoneCode == null ? "" : phoneCode) + "-" + rs.getString(11),
                             dob == null ? null : dob.toLocalDate().format(OUT), age);

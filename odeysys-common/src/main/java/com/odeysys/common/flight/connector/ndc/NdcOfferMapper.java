@@ -100,7 +100,7 @@ final class NdcOfferMapper {
         SupplierAccount account = ctx.account();
         return Optional.of(new FlightOffer(account.supplierName(), account.supplierType(), account.credentialId(),
                 account.credential("display_name").orElse(null), journeys, paxFares, offerPrice, changeFee,
-                cancelFee, isMultiCarrier(journeys), ctx.lcc(), state));
+                cancelFee, isMultiCarrier(journeys), ctx.lcc(), state, null));
     }
 
     /** One way keeps the first journey, round trip the first and last (legacy option lists), multi-city all. */

@@ -1,5 +1,6 @@
 package com.odeysys.portal.dashboard.service;
 
+import com.odeysys.common.jdbc.JdbcTimes;
 import com.odeysys.common.error.exception.NotFoundException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
@@ -185,9 +186,9 @@ public class DashboardService {
                         ORDER BY TASK_DUE_DATE IS NULL, TASK_DUE_DATE ASC""")
                 .param(agent.getUserId())
                 .query((rs, i) -> {
-                    Timestamp due = rs.getTimestamp(2);
+                    Timestamp due = JdbcTimes.timestamp(rs, 2);
                     return new TaskResponse(rs.getInt(1), due == null ? null : due.toString(),
-                            String.valueOf(rs.getTimestamp(3)), rs.getString(4));
+                            String.valueOf(JdbcTimes.timestamp(rs, 3)), rs.getString(4));
                 })
                 .list();
     }
@@ -273,7 +274,7 @@ public class DashboardService {
                         ORDER BY kb.KB_ID DESC""")
                 .params(agent.getUserId(), countryId)
                 .query((rs, i) -> new KbRow(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        toLocal(rs.getTimestamp(5)), toLocal(rs.getTimestamp(6)), toLocal(rs.getTimestamp(7))))
+                        toLocal(JdbcTimes.timestamp(rs, 5)), toLocal(JdbcTimes.timestamp(rs, 6)), toLocal(JdbcTimes.timestamp(rs, 7))))
                 .list();
 
         int newTagDays = settings.getValue(KB_NEW_TAG_DAYS).map(String::trim).map(Integer::parseInt).orElse(0);

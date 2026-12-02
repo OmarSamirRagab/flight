@@ -1,5 +1,6 @@
 package com.odeysys.portal.setting.markup;
 
+import com.odeysys.common.jdbc.JdbcTimes;
 import com.odeysys.common.error.exception.BadRequestException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.web.PaginatedResponse;
@@ -115,7 +116,7 @@ public class MarkupService {
                         ORDER BY MARKUP_ID""")
                 .params(groupId(user), agentId, airlineType)
                 .query((rs, i) -> new MarkupRow(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5),
-                        rs.getInt(6), rs.getTimestamp(7)))
+                        rs.getInt(6), JdbcTimes.timestamp(rs, 7)))
                 .list();
     }
 

@@ -58,6 +58,17 @@ class FlightSearchPortalServiceTest {
     }
 
     @Test
+    void frontendSendsNumericTripTypeAndIsoDates() {
+        String isoDate = LocalDate.now().plusDays(10).toString();
+        FlightSearchQuery oneWay = FlightSearchPortalService.toQuery(request("1",
+                List.of(route("CAI", "JED", isoDate))));
+        assertThat(oneWay.tripType()).isEqualTo(TripType.ONE_WAY);
+        assertThat(oneWay.legs().getFirst().date()).isEqualTo(LocalDate.now().plusDays(10));
+        assertThat(FlightSearchPortalService.toQuery(request("2",
+                List.of(route("CAI", "JED", IN_10), route("JED", "CAI", IN_20)))).tripType()).isEqualTo(TripType.ROUND_TRIP);
+    }
+
+    @Test
     void pastOrUnreadableDateIsLegacyBadRequest() {
         String yesterday = LocalDate.now().minusDays(1).format(F);
         assertThatThrownBy(() -> FlightSearchPortalService.toQuery(request("OneWay",

@@ -1,5 +1,6 @@
 package com.odeysys.portal.quote;
 
+import com.odeysys.common.jdbc.JdbcTimes;
 import com.odeysys.common.error.exception.BadRequestException;
 import com.odeysys.portal.auth.session.AgentRoles;
 import com.odeysys.portal.auth.session.PortalSessionUser;
@@ -86,7 +87,7 @@ public class QuoteController {
         int[] n = {1};
         jdbc.sql(sql.toString()).params(params).query(rs -> {
             xls.row(Arrays.asList(n[0]++, rs.getString(1), rs.getString(2), rs.getString(3), "Flight",
-                    isoDay(rs.getTimestamp(4)), rs.getString(5), statusName(rs.getInt(6)), isoDay(rs.getTimestamp(7))));
+                    isoDay(JdbcTimes.timestamp(rs, 4)), rs.getString(5), statusName(rs.getInt(6)), isoDay(JdbcTimes.timestamp(rs, 7))));
         });
         xls.writeTo(response, "Quote_Report.xls");
     }

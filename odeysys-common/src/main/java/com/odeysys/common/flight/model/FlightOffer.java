@@ -27,11 +27,23 @@ public record FlightOffer(
         Penalty cancelFee,
         boolean multiCarrier,
         boolean lcc,
-        SupplierOfferState state) {
+        SupplierOfferState state,
+        Pricing pricing) {
 
     public FlightOffer {
         journeys = List.copyOf(journeys);
         paxFares = List.copyOf(paxFares);
+    }
+
+    /** The same offer with its agency prices. */
+    public FlightOffer withPricing(Pricing newPricing) {
+        return new FlightOffer(supplierName, supplierType, credentialId, refundableInfo, journeys, paxFares, price,
+                changeFee, cancelFee, multiCarrier, lcc, state, newPricing);
+    }
+
+    /** What the agent pays: the supplier total before pricing, else legacy odeysysPrice + agency markup - discount. */
+    public java.math.BigDecimal sellingTotal() {
+        return pricing == null ? price.total() : pricing.displayTotal();
     }
 
     /**
@@ -95,5 +107,35 @@ public record FlightOffer(
      * A change or cancel fee. {@code percent} fees have no currency; legacy kept them as text and re-parsed them.
      */
     public record Penalty(BigDecimal amount, boolean percent, String currency) {
+    }
+
+    /**
+     * Prices from the pricing stage (legacy {@code FlightFare} markup, discount and service charge fields), agency
+     * currency. {@code perPax} amounts are for all passengers of the type.
+     *
+     * @param sellingPrice legacy {@code odeysysPrice}: supplier total + markup + service charge, discount not deducted
+     * @param agencyMarkup the staff markup of the settings screen (legacy {@code FlightFare.agencyMarkup})
+     * @param offer        discount offer shown on the result, or null
+     */
+    public record Pricing(java.util.Map<PaxType, PaxCharges> perPax, BigDecimal markup, BigDecimal discount,
+                          BigDecimal serviceCharge, BigDecimal sellingPrice, BigDecimal agencyMarkup,
+                          DiscountOffer offer) {
+        public Pricing {
+            perPax = java.util.Map.copyOf(perPax);
+        }
+
+        public BigDecimal displayTotal() {
+            return sellingPrice.add(agencyMarkup).subtract(discount);
+        }
+
+        public PaxCharges of(PaxType type) {
+            return perPax.getOrDefault(type, new PaxCharges(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
+        }
+    }
+
+    public record PaxCharges(BigDecimal markup, BigDecimal discount, BigDecimal serviceCharge) {
+    }
+
+    public record DiscountOffer(int id, String imagePath, String description) {
     }
 }

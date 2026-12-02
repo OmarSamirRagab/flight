@@ -57,6 +57,29 @@ public final class NdcSearchApi {
             List<Offer> offers) {
     }
 
+    /** {@code POST /api/FlightSearch/UpSelling} request (legacy {@code models.primarytypes.UpsellingRequestDto}). */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record UpsellRequest(String supplier, String credentialsSelector, String searchResponseId,
+                                String selectedOfferId) {
+    }
+
+    /** Same maps as a search answer; the offers are under {@code upsellOffers}. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record UpsellResponse(
+            String responseId,
+            String supplier,
+            Map<String, Journey> journeys,
+            Map<String, Segment> flightSegments,
+            Map<String, PriceClass> priceClasses,
+            Map<String, Baggage> baggageDetails,
+            List<Offer> upsellOffers) {
+
+        public SearchResponse asSearchResponse() {
+            return new SearchResponse(responseId, supplier, journeys, flightSegments, priceClasses, baggageDetails,
+                    upsellOffers);
+        }
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Journey(String origin, String destination, int numberOfStops, List<String> segmentRefIds) {
     }

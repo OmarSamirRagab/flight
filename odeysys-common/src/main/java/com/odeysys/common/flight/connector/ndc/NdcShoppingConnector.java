@@ -1,6 +1,8 @@
 package com.odeysys.common.flight.connector.ndc;
 
 import com.odeysys.common.flight.connector.ShoppingConnector;
+import com.odeysys.common.flight.connector.UpsellConnector;
+import com.odeysys.common.flight.model.SupplierOfferState;
 import com.odeysys.common.flight.currency.ExchangeRateService;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.FlightSearchQuery;
@@ -31,10 +33,19 @@ import java.util.Set;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class NdcShoppingConnector implements ShoppingConnector {
+public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector {
 
     public static final String NAME = "ndc";
     private static final String SEARCH_PATH = "/api/FlightSearch/Search";
+    private static final String UPSELL_PATH = "/api/FlightSearch/UpSelling";
+    /**
+     * Supplier names whose legacy class allowed upselling ({@code setUpSellingAllowed(true)}): AegeanUAE, the AJet,
+     * SpiceJet, FlyDubai and Amadeus NDC families, NDCGal, NDCsbr, TravelportNdc.
+     */
+    private static final Set<String> UPSELL_SUPPLIERS = Set.of("AegeanUAE", "AJet", "AJetUSA", "AJetUAE", "AJetKSA",
+            "AJetKWI", "NDCGal", "Spicejet", "SpiceJetKSA", "SpiceJetUAE", "SpiceJetUSA", "SpiceJetKWI", "FlyDubi",
+            "FlyDubiUAE", "FlyDubaiKSA", "FlyDubaiUSA", "FlyDubaiKWI", "NDCsbr", "AmadeusNDC", "AmadeusUAENDC",
+            "AmadeusKSANDC", "TravelportNdc");
     /** Legacy {@code NDCGal}: the market comes from the credential's {@code PCC_NAME}. */
     private static final Set<String> GDS_SERVICES = Set.of("Galileo");
     /** Legacy {@code isSearchUpsellingAllowed}: AJet, FlyDubai and SpiceJet classes. */
@@ -71,9 +82,7 @@ public class NdcShoppingConnector implements ShoppingConnector {
                 supplier.serviceSupplier(), market, criteria(query), passengers(query), false, false,
                 account.credential("PROMO_CODE").map(code -> List.of(new NdcSearchApi.Code(code))).orElse(null),
                 null, UPSELLING_SERVICES.contains(supplier.serviceSupplier()));
-        NdcIntegrationClient.Endpoint endpoint = new NdcIntegrationClient.Endpoint(url.get(),
-                account.credential("X_API_KEY").orElse(""), account.credential("CLIENT_ID").orElse(""),
-                account.connectTimeoutMs(), account.readTimeoutMs());
+        NdcIntegrationClient.Endpoint endpoint = endpoint(url.get(), account);
 
         NdcSearchApi.SearchResponse response;
         try {
@@ -88,6 +97,19 @@ public class NdcShoppingConnector implements ShoppingConnector {
             return new Result(List.of(), null);
         }
 
+        return new Result(limit(mapOffers(response, account, supplier, market, query, context), account.searchLimit()),
+                null);
+    }
+
+    private static NdcIntegrationClient.Endpoint endpoint(String url, SupplierAccount account) {
+        return new NdcIntegrationClient.Endpoint(url, account.credential("X_API_KEY").orElse(""),
+                account.credential("CLIENT_ID").orElse(""), account.connectTimeoutMs(), account.readTimeoutMs());
+    }
+
+    /** Converts each priced offer to the agency currency; offers without an exchange rate are dropped. */
+    private List<FlightOffer> mapOffers(NdcSearchApi.SearchResponse response, SupplierAccount account,
+                                        NdcSupplierCatalog.NdcSupplier supplier, String market,
+                                        FlightSearchQuery query, Context context) {
         boolean perCredentialRate = PER_CREDENTIAL_RATE_SERVICES.contains(supplier.serviceSupplier())
                 || PER_CREDENTIAL_RATE_SUPPLIERS.contains(account.supplierName());
         Map<String, Optional<BigDecimal>> rates = new HashMap<>();
@@ -109,7 +131,38 @@ public class NdcShoppingConnector implements ShoppingConnector {
                     market, query, context.agencyCurrency(), rate.get(), NAME,
                     !GDS_SERVICES.contains(supplier.serviceSupplier()))).ifPresent(offers::add);
         }
-        return new Result(limit(offers, account.searchLimit()), null);
+        return offers;
+    }
+
+    @Override
+    public boolean supportsUpsell(SupplierAccount account) {
+        return supports(account) && UPSELL_SUPPLIERS.contains(account.supplierName());
+    }
+
+    /** Legacy {@code NDCUpSellingOperation}: other fare families of the offer, priced like search offers. */
+    @Override
+    public Result upsell(SupplierAccount account, FlightSearchQuery query, SupplierOfferState offer, Context context) {
+        NdcSupplierCatalog.NdcSupplier supplier = catalog.find(account.supplierName()).orElseThrow();
+        Optional<String> url = account.credential("NDC_URL");
+        if (url.isEmpty()) {
+            return Result.failed("Credential " + account.credentialId() + " has no NDC_URL");
+        }
+        String market = market(supplier, account);
+        NdcSearchApi.UpsellRequest request = new NdcSearchApi.UpsellRequest(supplier.serviceSupplier(), market,
+                offer.responseId(), offer.offerId());
+        NdcSearchApi.UpsellResponse response;
+        try {
+            response = client.post(endpoint(url.get(), account), UPSELL_PATH, request,
+                    NdcSearchApi.UpsellResponse.class, context.correlationId());
+        } catch (NdcIntegrationClient.NdcCallException e) {
+            return Result.failed(describe(e));
+        } catch (JacksonException e) {
+            return Result.failed("Unreadable upsell answer: " + e.getOriginalMessage());
+        }
+        if (response.upsellOffers() == null || response.upsellOffers().isEmpty()) {
+            return new Result(List.of(), null);
+        }
+        return new Result(mapOffers(response.asSearchResponse(), account, supplier, market, query, context), null);
     }
 
     /** Legacy {@code SearchLimitUtil}: above the limit, the cheapest offers are kept. */

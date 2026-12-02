@@ -26,7 +26,7 @@ public final class SearchResultFilter {
         List<FlightOffer> lcc = new ArrayList<>();
         for (FlightOffer offer : offers) {
             // Legacy response mapping skipped these: no price, or a connection leaving before the previous arrival.
-            if (offer.price().total().signum() <= 0 || !connectionsValid(offer)) {
+            if (offer.sellingTotal().signum() <= 0 || !connectionsValid(offer)) {
                 continue;
             }
             if (offer.lcc()) {
@@ -34,12 +34,12 @@ public final class SearchResultFilter {
                 continue;
             }
             cheapestGds.merge(routeKey(offer, tripType), offer,
-                    (existing, incoming) -> incoming.price().total().compareTo(existing.price().total()) < 0
+                    (existing, incoming) -> incoming.sellingTotal().compareTo(existing.sellingTotal()) < 0
                             ? incoming : existing);
         }
         List<FlightOffer> result = new ArrayList<>(cheapestGds.values());
         result.addAll(lcc);
-        result.sort(Comparator.comparing(offer -> offer.price().total()));
+        result.sort(Comparator.comparing(FlightOffer::sellingTotal));
         return result;
     }
 

@@ -1,5 +1,6 @@
 package com.odeysys.portal.report;
 
+import com.odeysys.common.jdbc.JdbcTimes;
 import com.odeysys.common.web.PaginatedResponse;
 import com.odeysys.portal.auth.session.AgentRoles;
 import com.odeysys.portal.auth.session.PortalSessionUser;
@@ -86,8 +87,8 @@ public class ReportService {
         sql = limit(sql, params, paging);
         return jdbc.sql(sql).params(params)
                 .query((rs, i) -> {
-                    Timestamp created = rs.getTimestamp(3);
-                    Timestamp trip = rs.getTimestamp(5);
+                    Timestamp created = JdbcTimes.timestamp(rs, 3);
+                    Timestamp trip = JdbcTimes.timestamp(rs, 5);
                     return new BookingData(new BookingReportRow(rs.getString(1), rs.getString(9), rs.getString(10),
                             rs.getString(2), day(created), day(trip), rs.getInt(6), rs.getString(7), rs.getString(8)),
                             rs.getString(4), created, trip);
@@ -168,7 +169,7 @@ public class ReportService {
                     double payable = rs.getDouble(6);
                     double markup = rs.getDouble(7);
                     double sales = rs.getDouble(8);
-                    Timestamp paid = rs.getTimestamp(2);
+                    Timestamp paid = JdbcTimes.timestamp(rs, 2);
                     return new SalesData(new SalesReportRow(rs.getString(1), day(paid), rs.getString(3),
                             rs.getString(9), rs.getString(4),
                             admin ? rs.getString(5) : null, admin ? round3(payable) : null,
@@ -241,7 +242,7 @@ public class ReportService {
         Long total = jdbc.sql("SELECT COUNT(*)" + query.from()).params(query.params()).query(Long.class).single();
         String lastModTime = jdbc.sql("SELECT last_mod_time FROM REPORT_TIME WHERE report_name = 'NEW_STMT_REPORT' LIMIT 1")
                 .query((rs, i) -> {
-                    Timestamp time = rs.getTimestamp(1);
+                    Timestamp time = JdbcTimes.timestamp(rs, 1);
                     return time == null ? "" : time.toString();
                 })
                 .optional().orElse("");
@@ -265,7 +266,7 @@ public class ReportService {
         SimpleDateFormat issueFormat = new SimpleDateFormat("dd-M-yyyy hh:mm:ss");
         List<StatementData> rows = new ArrayList<>();
         jdbc.sql(sql).params(params).query(rs -> {
-            Timestamp issued = rs.getTimestamp(4);
+            Timestamp issued = JdbcTimes.timestamp(rs, 4);
             float amount = rs.getFloat(7);
             int type = rs.getInt(8);
             // Legacy: type 0 is a debit (credit null); any other type is a credit (debit 0.0).
@@ -330,7 +331,7 @@ public class ReportService {
         sql = limit(sql, params, paging);
         return jdbc.sql(sql).params(params)
                 .query((rs, i) -> {
-                    Timestamp invoiced = rs.getTimestamp(1);
+                    Timestamp invoiced = JdbcTimes.timestamp(rs, 1);
                     float amount = rs.getFloat(5);
                     String branchId = rs.getString(9);
                     String invoice = rs.getString(7);

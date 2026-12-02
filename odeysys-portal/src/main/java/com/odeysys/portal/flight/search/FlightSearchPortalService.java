@@ -49,7 +49,7 @@ public class FlightSearchPortalService {
 
     public FlightSearchDtos.SearchResponse search(PortalSessionUser user, SearchRequest request) {
         if (!enabled) {
-            // Off until the pricing stage (markups, discounts, service charges) is ported: see README.
+            // Off until the remaining search filters (blackout flights, flight tags, supplier filtration) are ported.
             throw new LegacyErrorModelException(503, MSG_DISABLED);
         }
         boolean sellsFlights = user.getProducts() != null && user.getProducts().stream()
@@ -61,9 +61,7 @@ public class FlightSearchPortalService {
 
         FlightSearchService.Outcome outcome;
         try {
-            outcome = searchService.search(new FlightSearchService.Searcher(
-                    Integer.parseInt(user.getAgentId()), Integer.parseInt(user.getBranchId()), user.getAgencyCode(),
-                    user.getUserId(), user.getAgencyCurrency(), MDC.get(CorrelationIdFilter.MDC_KEY)), query);
+            outcome = searchService.search(searcher(user), query);
         } catch (FlightSearchService.TooManySearchesException e) {
             throw new LegacyErrorModelException(429, MSG_TOO_MANY);
         }
@@ -74,6 +72,19 @@ public class FlightSearchPortalService {
                 outcome.offers().size(), outcome.errors().size());
         return responseMapper.map(outcome.offers(), query.tripType(), user.getRoundUpStatus(),
                 user.getActualDecimalCount());
+    }
+
+    /** The searching agent as the flight services need it. */
+    static FlightSearchService.Searcher searcher(PortalSessionUser user) {
+        return new FlightSearchService.Searcher(Integer.parseInt(user.getAgentId()),
+                Integer.parseInt(user.getBranchId()), user.getAgencyCode(), user.getUserId(), user.getAgencyCurrency(),
+                MDC.get(CorrelationIdFilter.MDC_KEY), user.getCountryId(), user.getBookingFrom(),
+                user.getActualDecimalCount());
+    }
+
+    static boolean sellsFlights(PortalSessionUser user) {
+        return user.getProducts() != null && user.getProducts().stream()
+                .anyMatch(product -> product.productId() == SupplierAccountRepository.FLIGHT_PRODUCT_ID);
     }
 
     /**
@@ -106,7 +117,10 @@ public class FlightSearchPortalService {
                     throw LegacyApiException.badRequest(MSG_INVALID_DATE);
                 }
                 legs.add(leg(routes.getFirst(), false, firstDate));
-                legs.add(leg(routes.getFirst(), true, returnDate));
+                // Legacy: the way back keeps the first route's airports but takes the last route's cabin.
+                FlightSearchQuery.Leg back = leg(routes.getFirst(), true, returnDate);
+                legs.add(new FlightSearchQuery.Leg(back.origin(), back.destination(), back.date(),
+                        routes.getLast().cabinClass(), routes.getLast().rbd()));
             }
             case MULTI_CITY -> {
                 for (Route route : routes) {
@@ -118,7 +132,8 @@ public class FlightSearchPortalService {
                 }
             }
         }
-        return new FlightSearchQuery(tripType, legs, adults, children, infants);
+        boolean baggageOnly = request.filters() != null && request.filters().isBaggageFareOnly();
+        return new FlightSearchQuery(tripType, legs, adults, children, infants, baggageOnly);
     }
 
     private static FlightSearchQuery.Leg leg(Route route, boolean reverse, LocalDate date) {
@@ -138,7 +153,9 @@ public class FlightSearchPortalService {
             return null;
         }
         try {
-            return LocalDate.parse(value.trim(), ROUTE_DATE);
+            String trimmed = value.trim();
+            // dd-MM-yyyy as legacy expected; yyyy-MM-dd as the frontend model documents it.
+            return trimmed.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") ? LocalDate.parse(trimmed) : LocalDate.parse(trimmed, ROUTE_DATE);
         } catch (DateTimeParseException e) {
             return null;
         }

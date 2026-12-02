@@ -14,7 +14,6 @@ import java.util.List;
 
 /**
  * Flight search page; same paths as legacy {@code com.tt.odeysysportal.v2.search.FlightSearchController}.
- * {@code get-upselling-flights} (branded fares) is not ported yet.
  */
 @RestController
 @RequestMapping("/Booking2/flight-search")
@@ -23,6 +22,7 @@ public class FlightSearchController {
 
     private final FlightLookupService lookups;
     private final FlightSearchPortalService searchService;
+    private final FlightUpsellPortalService upsellService;
 
     @GetMapping("/flight-airports")
     public List<FlightSearchDtos.FlightWidgetAirport> airports(@AuthenticationPrincipal PortalSessionUser user,
@@ -40,5 +40,11 @@ public class FlightSearchController {
     public FlightSearchDtos.SearchResponse search(@AuthenticationPrincipal PortalSessionUser user,
                                                   @RequestBody FlightSearchDtos.SearchRequest request) {
         return searchService.search(user, request);
+    }
+
+    @PostMapping("/get-upselling-flights")
+    public FlightSearchDtos.UpsellingResponse upselling(@AuthenticationPrincipal PortalSessionUser user,
+                                                        @RequestBody FlightSearchDtos.UpsellingRequest request) {
+        return upsellService.upsell(user, request);
     }
 }

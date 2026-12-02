@@ -1,5 +1,6 @@
 package com.odeysys.portal.traveller;
 
+import com.odeysys.common.jdbc.JdbcTimes;
 import com.odeysys.common.error.exception.BadRequestException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.web.PaginatedResponse;
@@ -136,9 +137,9 @@ public class TravellerService {
                                 rs.getString(5), CountryNames.parseId(rs.getString(6)), integer(rs, 7),
                                 phone(rs.getString(8), rs.getString(9)), phone(rs.getString(10), rs.getString(11)),
                                 rs.getString(12), docs.doc(), docs.img()),
-                        new PassportDetails(rs.getString(13), format(rs.getTimestamp(14)), integer(rs, 15)),
-                        new IqamaDetails(rs.getString(16), format(rs.getTimestamp(17)), integer(rs, 18)),
-                        new NationalIdDetails(rs.getString(19), format(rs.getTimestamp(20)), integer(rs, 21))))
+                        new PassportDetails(rs.getString(13), format(JdbcTimes.timestamp(rs, 14)), integer(rs, 15)),
+                        new IqamaDetails(rs.getString(16), format(JdbcTimes.timestamp(rs, 17)), integer(rs, 18)),
+                        new NationalIdDetails(rs.getString(19), format(JdbcTimes.timestamp(rs, 20)), integer(rs, 21))))
                 .single();
     }
 
