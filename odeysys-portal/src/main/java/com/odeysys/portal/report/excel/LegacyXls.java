@@ -1,0 +1,113 @@
+package com.odeysys.portal.report.excel;
+
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.util.CellRangeAddress;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.util.List;
+
+/**
+ * Builds the legacy report spreadsheets: {@code .xls} (HSSF), a title row in light green bold Arial merged over the
+ * table, a blank row, a cornflower-blue header row, then the data. Same layout as the legacy Excel builders.
+ */
+public final class LegacyXls {
+
+    private final HSSFWorkbook workbook = new HSSFWorkbook();
+    private final Sheet sheet;
+    private final CellStyle titleStyle;
+    private final CellStyle headerStyle;
+    private int nextRow;
+
+    public LegacyXls(String sheetName, int defaultColumnWidth) {
+        sheet = workbook.createSheet(sheetName);
+        sheet.setDefaultColumnWidth(defaultColumnWidth);
+        titleStyle = style(IndexedColors.LIGHT_GREEN, IndexedColors.BLACK);
+        headerStyle = style(IndexedColors.CORNFLOWER_BLUE, IndexedColors.BLACK);
+    }
+
+    private CellStyle style(IndexedColors fill, IndexedColors fontColor) {
+        Font font = workbook.createFont();
+        font.setFontName("Arial");
+        font.setBold(true);
+        font.setColor(fontColor.getIndex());
+        CellStyle style = workbook.createCellStyle();
+        style.setFont(font);
+        style.setFillForegroundColor(fill.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        return style;
+    }
+
+    /** Title in A1, merged over {@code mergedColumns} columns, followed by one blank row. */
+    public LegacyXls title(String title, int mergedColumns, int styledCells) {
+        Row row = sheet.createRow(nextRow++);
+        for (int i = 0; i < styledCells; i++) {
+            row.createCell(i).setCellStyle(titleStyle);
+        }
+        row.getCell(0).setCellValue(title);
+        sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, mergedColumns - 1));
+        CellStyle centered = workbook.createCellStyle();
+        centered.cloneStyleFrom(titleStyle);
+        centered.setAlignment(HorizontalAlignment.CENTER);
+        row.getCell(0).setCellStyle(centered);
+        sheet.createRow(nextRow++);
+        return this;
+    }
+
+    public LegacyXls header(List<String> headers) {
+        Row row = sheet.createRow(nextRow++);
+        for (int i = 0; i < headers.size(); i++) {
+            Cell cell = row.createCell(i);
+            cell.setCellValue(headers.get(i));
+            cell.setCellStyle(headerStyle);
+        }
+        return this;
+    }
+
+    /** A data row: Numbers become numeric cells, everything else text (null = empty). */
+    public LegacyXls row(List<?> values) {
+        Row row = sheet.createRow(nextRow++);
+        for (int i = 0; i < values.size(); i++) {
+            Object value = values.get(i);
+            Cell cell = row.createCell(i);
+            if (value instanceof Number number) {
+                cell.setCellValue(number.doubleValue());
+            } else if (value != null) {
+                cell.setCellValue(value.toString());
+            }
+        }
+        return this;
+    }
+
+    /** A totals row: cells 0..width-1 in title style, with label and value at the given columns. */
+    public LegacyXls totals(int width, int labelColumn, String label, String value) {
+        Row row = sheet.createRow(nextRow++);
+        for (int i = 0; i < width; i++) {
+            row.createCell(i).setCellStyle(titleStyle);
+        }
+        row.getCell(labelColumn).setCellValue(label);
+        row.getCell(labelColumn + 1).setCellValue(value);
+        return this;
+    }
+
+    /** Writes the workbook as an attachment with the legacy content type and file name. */
+    public void writeTo(HttpServletResponse response, String fileName) {
+        response.setContentType("application/vnd.ms-excel");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        try (OutputStream out = response.getOutputStream(); workbook) {
+            workbook.write(out);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

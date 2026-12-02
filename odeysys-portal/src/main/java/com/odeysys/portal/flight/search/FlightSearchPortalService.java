@@ -1,0 +1,161 @@
+package com.odeysys.portal.flight.search;
+
+import com.odeysys.common.error.legacy.LegacyApiException;
+import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.model.FlightSearchQuery;
+import com.odeysys.common.flight.model.TripType;
+import com.odeysys.common.flight.search.FlightSearchService;
+import com.odeysys.common.flight.supplier.SupplierAccountRepository;
+import com.odeysys.common.web.CorrelationIdFilter;
+import com.odeysys.portal.auth.session.PortalSessionUser;
+import com.odeysys.portal.flight.search.FlightSearchDtos.Route;
+import com.odeysys.portal.flight.search.FlightSearchDtos.SearchRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Flight search for an agent: port of legacy {@code SearchAppPortalService.getSearchResult} and the request side of
+ * {@code SearchAppPortalServiceImpl}. Suppliers are searched through {@link FlightSearchService}.
+ */
+@Slf4j
+@Service
+public class FlightSearchPortalService {
+
+    static final String MSG_SESSION_EXPIRED = "Your session has expired. Please log in again.";
+    static final String MSG_INVALID_DATE = "Please Choose Valid Date";
+    static final String MSG_NO_RESULTS = "No Results";
+    static final String MSG_TOO_MANY = "Can't proceed with your request at the moment, Please Try again";
+    static final String MSG_DISABLED = "Flight search is not available on this server yet";
+    private static final DateTimeFormatter ROUTE_DATE = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
+    private final FlightSearchService searchService;
+    private final SearchResponseMapper responseMapper;
+    private final boolean enabled;
+
+    public FlightSearchPortalService(FlightSearchService searchService, SearchResponseMapper responseMapper,
+                                     @Value("${odeysys.flight.search.enabled:false}") boolean enabled) {
+        this.searchService = searchService;
+        this.responseMapper = responseMapper;
+        this.enabled = enabled;
+    }
+
+    public FlightSearchDtos.SearchResponse search(PortalSessionUser user, SearchRequest request) {
+        if (!enabled) {
+            // Off until the pricing stage (markups, discounts, service charges) is ported: see README.
+            throw new LegacyErrorModelException(503, MSG_DISABLED);
+        }
+        boolean sellsFlights = user.getProducts() != null && user.getProducts().stream()
+                .anyMatch(product -> product.productId() == SupplierAccountRepository.FLIGHT_PRODUCT_ID);
+        if (!sellsFlights) {
+            throw new LegacyErrorModelException(401, MSG_SESSION_EXPIRED);
+        }
+        FlightSearchQuery query = toQuery(request);
+
+        FlightSearchService.Outcome outcome;
+        try {
+            outcome = searchService.search(new FlightSearchService.Searcher(
+                    Integer.parseInt(user.getAgentId()), Integer.parseInt(user.getBranchId()), user.getAgencyCode(),
+                    user.getUserId(), user.getAgencyCurrency(), MDC.get(CorrelationIdFilter.MDC_KEY)), query);
+        } catch (FlightSearchService.TooManySearchesException e) {
+            throw new LegacyErrorModelException(429, MSG_TOO_MANY);
+        }
+        if (!outcome.hasAccounts()) {
+            throw new LegacyErrorModelException(409, MSG_NO_RESULTS);
+        }
+        log.info("[FlightSearchPortalService][search] agency={} offers={} supplierErrors={}", user.getAgencyCode(),
+                outcome.offers().size(), outcome.errors().size());
+        return responseMapper.map(outcome.offers(), query.tripType(), user.getRoundUpStatus(),
+                user.getActualDecimalCount());
+    }
+
+    /**
+     * Legacy {@code mapToFlightWidget} + {@code FlightRestService.processRequestSetIntoBeanV2}: a round trip is the
+     * first route and its reverse on the last route's date; multi-city is every route.
+     */
+    static FlightSearchQuery toQuery(SearchRequest request) {
+        TripType tripType = request.tripType() == null ? null : TripType.fromLabel(request.tripType());
+        if (tripType == null || request.routes() == null || request.routes().isEmpty()) {
+            throw LegacyApiException.badRequest("Invalid search request");
+        }
+        int adults = count(request.noOfAdults());
+        int children = count(request.noOfChildren());
+        int infants = count(request.noOfInfants());
+        if (adults < 1 || children < 0 || infants < 0 || infants > adults) {
+            throw LegacyApiException.badRequest("Invalid number of passengers");
+        }
+
+        List<Route> routes = request.routes();
+        LocalDate firstDate = date(routes.getFirst().dateOfJourney());
+        if (firstDate == null || firstDate.isBefore(LocalDate.now())) {
+            throw LegacyApiException.badRequest(MSG_INVALID_DATE);
+        }
+        List<FlightSearchQuery.Leg> legs = new ArrayList<>();
+        switch (tripType) {
+            case ONE_WAY -> legs.add(leg(routes.getFirst(), false, firstDate));
+            case ROUND_TRIP -> {
+                LocalDate returnDate = date(routes.getLast().dateOfJourney());
+                if (returnDate == null || returnDate.isBefore(firstDate)) {
+                    throw LegacyApiException.badRequest(MSG_INVALID_DATE);
+                }
+                legs.add(leg(routes.getFirst(), false, firstDate));
+                legs.add(leg(routes.getFirst(), true, returnDate));
+            }
+            case MULTI_CITY -> {
+                for (Route route : routes) {
+                    LocalDate date = date(route.dateOfJourney());
+                    if (date == null || date.isBefore(LocalDate.now())) {
+                        throw LegacyApiException.badRequest(MSG_INVALID_DATE);
+                    }
+                    legs.add(leg(route, false, date));
+                }
+            }
+        }
+        return new FlightSearchQuery(tripType, legs, adults, children, infants);
+    }
+
+    private static FlightSearchQuery.Leg leg(Route route, boolean reverse, LocalDate date) {
+        if (route.origins() == null || route.origins().isEmpty() || route.destination() == null
+                || isBlank(route.origins().getFirst().airportCode()) || isBlank(route.destination().airportCode())) {
+            throw LegacyApiException.badRequest("Invalid search request");
+        }
+        String origin = route.origins().getFirst().airportCode().trim().toUpperCase();
+        String destination = route.destination().airportCode().trim().toUpperCase();
+        return reverse
+                ? new FlightSearchQuery.Leg(destination, origin, date, route.cabinClass(), route.rbd())
+                : new FlightSearchQuery.Leg(origin, destination, date, route.cabinClass(), route.rbd());
+    }
+
+    private static LocalDate date(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim(), ROUTE_DATE);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static int count(String value) {
+        if (isBlank(value)) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw LegacyApiException.badRequest("Invalid number of passengers");
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+}

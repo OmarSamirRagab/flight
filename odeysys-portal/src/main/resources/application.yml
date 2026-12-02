@@ -1,0 +1,130 @@
+# Odeysys agent portal. No secrets in this file: every credential comes from an environment variable.
+# Local overrides go in application-local.yml (git-ignored); run with SPRING_PROFILES_ACTIVE=local.
+
+server:
+  port: ${PORT:8080}
+  servlet:
+    # Same context path as the legacy odeysysportal WAR, so the frontend URLs do not change.
+    context-path: /odeysysportal
+    session:
+      timeout: 30m            # legacy web.xml <session-timeout>30</session-timeout>
+      cookie:
+        name: JSESSIONID
+        http-only: true
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
+
+spring:
+  application:
+    name: odeysys-portal
+  threads:
+    virtual:
+      enabled: true           # Java 21 virtual threads for request handling
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The legacy repo owns the schema (Flyway in common-odeysys). This app only checks its entities match it.
+      ddl-auto: validate
+      naming:
+        # Legacy tables/columns are named explicitly (@Table/@Column); use those names exactly.
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 5s
+  servlet:
+    multipart:
+      max-file-size: 5MB      # legacy multipartResolver maxUploadSize
+    encoding:
+      charset: UTF-8
+      force: true
+
+odeysys:
+  portal:
+    # Legacy booking.ref.pref: prefix of top-up references and payment transaction ids.
+    booking-ref-prefix: ${BOOKING_REF_PREFIX}
+    # Public frontend URL; reset-password links point to <frontend-url>/auth/reset.
+    frontend-url: ${PORTAL_FRONTEND_URL}
+    # Where the e-mail templates load /static/images/* from (legacy: the portal WAR itself).
+    asset-base-url: ${PORTAL_ASSET_BASE_URL}
+    mail:
+      from-address: ${MAIL_FROM_ADDRESS}                     # legacy smtp.userName
+      registration-notify-to: ${MAIL_REGISTRATION_NOTIFY_TO}  # legacy odeysys.register.emailid
+      contact-us-to: ${MAIL_CONTACT_US_TO}                    # legacy business.contactus.email
+      admin-contact-no: ${MAIL_ADMIN_CONTACT_NO:}             # legacy odeysys.admin.contact
+      admin-contact-email: ${MAIL_ADMIN_CONTACT_EMAIL:}       # legacy odeysys.admin.emailid
+    files:
+      root: ${FILES_ROOT}               # legacy jboss.home.dir (stored files are <root>/fstore/...)
+      upload-dir: ${FILES_UPLOAD_DIR}   # legacy uplift.temp.dir.path
+      store-path: ${FILES_STORE_PATH:/fstore/uploads/}   # legacy tt.uploadfile.path
+    payment:
+      # Card top-up surcharge in percent of the amount (legacy payment surcharge setting). Worked out on the server.
+      surcharge: ${PAYMENT_SURCHARGE_PERCENT:0}
+  payment:
+    # Mastercard gateway accounts (legacy b2b.banquemisr.* / b2b.creditagricole.*). Optional currency-specific
+    # account: banque-misr-EGP. URLs: order-url uses {orderId}; capture-url uses {orderId} and {transactionId}.
+    mpgs:
+      banque-misr:
+        session-url: ${MPGS_BM_SESSION_URL:}
+        order-url: ${MPGS_BM_ORDER_URL:}
+        capture-url: ${MPGS_BM_CAPTURE_URL:}
+        merchant: ${MPGS_BM_MERCHANT:}
+        username: ${MPGS_BM_USERNAME:}
+        password: ${MPGS_BM_PASSWORD:}
+      credit-agricole:
+        session-url: ${MPGS_CA_SESSION_URL:}
+        order-url: ${MPGS_CA_ORDER_URL:}
+        capture-url: ${MPGS_CA_CAPTURE_URL:}
+        merchant: ${MPGS_CA_MERCHANT:}
+        merchant-name: ${MPGS_CA_MERCHANT_NAME:}
+        username: ${MPGS_CA_USERNAME:}
+        password: ${MPGS_CA_PASSWORD:}
+    fawry:
+      merchant-code: ${FAWRY_MERCHANT_CODE:}
+      secure-key: ${FAWRY_SECURE_KEY:}
+      payment-url: ${FAWRY_PAYMENT_URL:}
+      status-url: ${FAWRY_STATUS_URL:}
+      callback-url: ${FAWRY_CALLBACK_URL:}
+  # Written to TT_AGENT_LOGIN_DETAILS.INSTANCE_ID (legacy used the WildFly node name).
+  instance-id: ${INSTANCE_ID:${HOSTNAME:odeysys-portal}}
+  security:
+    login-attempts:
+      # Must equal the legacy odeysys.loginattemp.* values of the environment (the counter in Redis is shared).
+      max-attempts: ${LOGIN_MAX_ATTEMPTS}
+      lock-time: ${LOGIN_LOCK_TIME}
+      lock-unit: ${LOGIN_LOCK_UNIT}   # a java.util.concurrent.TimeUnit name, e.g. MINUTES
+  messaging:
+    # NDC Messaging service used for OTP SMS / WhatsApp / e-mail (legacy NDC.messaging.url, client.id, api.key, accept).
+    url: ${NDC_MESSAGING_URL}
+    recipients-url: ${NDC_MESSAGING_RECIPIENTS_URL}   # legacy NDC.messaging.url.recipients (system e-mails)
+    client-id: ${NDC_MESSAGING_CLIENT_ID}
+    api-key: ${NDC_MESSAGING_API_KEY}
+    accept: ${NDC_MESSAGING_ACCEPT:application/json}
+  web:
+    # Comma-separated, like the legacy "allowed.origins" property.
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200}
+    correlation-header: ${CORRELATION_HEADER:X-Correlation-Id}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "
