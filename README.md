@@ -1,0 +1,112 @@
+# odeysys-boot
+
+Spring Boot 4 / Java 21 rewrite of the Odeysys B2B travel platform. It replaces the legacy WARs one app at a
+time, with **the same URLs, request/response JSON, session cookie and error bodies**, so the existing frontend
+works unchanged. The agent portal comes first; admin follows with the same pattern.
+
+## Modules
+
+```
+odeysys-boot/                    parent POM (spring-boot-starter-parent 4.0.7, Java 21)
+├── odeysys-common/              shared jar: used by portal now and by admin later
+│   └── com.odeysys.common
+│       ├── config/              cross-app Spring config (Jackson legacy compatibility, ...)
+│       ├── error/               ApiError body, ErrorCode, AppException hierarchy, GlobalApiExceptionHandler
+│       ├── json/                strict Jackson (de)serializers
+│       ├── security/            session user model + session-auth building blocks shared by both apps
+│       ├── web/                 servlet filters (correlation id, ...)
+│       └── <domain>/            business domains: entity/, repository/, service/, dto/
+│                                (e.g. user, agency, booking): logic used by portal AND admin lives here
+└── odeysys-portal/              Spring Boot app, context path /odeysysportal (same as legacy WAR)
+    └── com.odeysys.portal
+        ├── PortalApplication
+        ├── config/              portal-only config (security filter chain, CORS, ...)
+        └── <feature>/           controller/, service/, dto/: one package per feature, mirroring the legacy
+                                 com.tt.odeysysportal.v2.<feature> REST controllers
+```
+
+Rules of thumb:
+
+- **Controllers stay thin** and live in the app that serves them; anything admin will also need goes into a
+  `odeysys-common` service.
+- **Same wire contract as legacy.** When porting an endpoint, copy the path, HTTP method, parameter names,
+  DTO field names/order and error messages exactly. `JacksonCompatibilityConfig` makes Jackson 3 behave like the
+  legacy Jackson 2 (property order, dates as epoch millis, enums by name, null primitives allowed).
+- **Errors:** throw an `AppException` subclass (`BadRequestException`, `NotFoundException`, ...); the global
+  handler writes the legacy `ApiError` JSON. Never return error maps by hand.
+- **Database:** the legacy repo still owns the schema (Flyway in `common-odeysys`). This app runs with
+  `ddl-auto: validate` and no Flyway, so a wrong entity mapping fails at startup instead of corrupting data.
+  Entities are found by package scan (no `hibernate.cfg.xml` registration).
+- **Logging:** SLF4J (`@Slf4j`), messages prefixed `"[ClassName][methodName]"`; the correlation id is in every line.
+- **No secrets in the repo.** All credentials come from environment variables (see `application.yml`).
+
+## Build and run
+
+Requirements: JDK 21+ and Maven 3.6.3+.
+
+```bash
+mvn clean verify                                  # build + tests
+java -jar odeysys-portal/target/odeysysportal.jar # with the environment below
+```
+
+| Variable | Meaning |
+|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | the existing MySQL database (same as the legacy portal) |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | the legacy **flight** Redis (holds the shared `locked_user:<id>` login counters) |
+| `LOGIN_MAX_ATTEMPTS`, `LOGIN_LOCK_TIME`, `LOGIN_LOCK_UNIT` | the environment's legacy `odeysys.loginattemp.*` values (`LOGIN_LOCK_UNIT` is a `TimeUnit` name such as `MINUTES`) |
+| `ALLOWED_ORIGINS` | comma-separated frontend origins (legacy `allowed.origins`) |
+| `INSTANCE_ID` (optional) | written to `TT_AGENT_LOGIN_DETAILS.INSTANCE_ID` |
+
+Health check: `GET /odeysysportal/actuator/health`.
+
+## What is ported
+
+| Area | Status |
+|---|---|
+| Error bodies | `ApiError` (validation, malformed JSON, ...), legacy `ExcDto` and plain-text 403 for the login flow |
+| Session auth | JSESSIONID session, `LOGGEDIN_USER`, re-check of user status and password change on every request, legacy 307 "Session has been expired" body |
+| CORS | same origins, methods, headers and credentials as legacy |
+| `POST /v2/auth/loginAction` | full legacy check order and messages, Redis lockout, password expiry, session rotation, login audit row |
+| `GET /v2/auth/logout` | ported |
+| `POST /v2/auth/otp/send`, `/verify`, `/resend` | ported (TT_USER_OTP, trusted devices, NDC Messaging). **Stricter than legacy:** only the session that passed the password can use them (legacy trusted the `userID` in the body, so the OTP alone could log a user in) |
+| `GET /v2/auth/checkCredentials`, `POST /v2/auth/resetPassword`, `/resetPasswordDetails` | ported (reset links in TT_TS_FORGOT_PASSWORD_LINK, mail via NDC Messaging). Stricter: parameterised lookup, token checked before anything else, all open links closed after a reset |
+| `POST /v2/auth/registerAction` | ported (TT_AGENCY_REGISTER, queued sales notification, confirmation mail) |
+| `POST /v2/auth/change-password`, `/changeExpiredPasswordAction`, `GET /settings/password` | ported. Stricter: change-password only for the logged-in agent; the expired-password change only right after the login that found it expired (no plaintext password in the session) |
+| Dashboard (`/v2/dashboard/*`) | userDetails, wallet (read-only), flight report, to-do list, knowledge base |
+| Lookups and content | country, state, city, airline, terms, UI settings (allow-listed), ads, CMS, contact-us, file download/upload |
+| Settings | agency details, website and logo, operation passcode, travel agents, airline markups (managers only for changes; own agency only) |
+| Travellers and more | travellers, passenger search, financial details, payment methods, suppliers for import PNR, `/v2/agents` |
+| Bookings, reports, quotes | booking status, agency booking status, search booking, reports with Excel export, quote download and reject (own agency only) |
+| Top-up (`/v2/topUp/*`) | wallet details, payment methods, cash with receipt, Bank Misr and Credit Agricole (MPGS) card payments, Fawry and its callback `/update-fawry-payment-status`. **Stricter than legacy:** surcharge worked out on the server from `PAYMENT_SURCHARGE_PERCENT`, wallet audit written only after a successful payment, the bank confirmation bound to the requested transaction and done once (constant-time check), captured amount and currency checked, Fawry paid amount re-checked with Fawry before crediting |
+| Flight search (`/Booking2/flight-search/*`) | `flight-airports`, `preferred-airline` (bound parameters; legacy concatenated the text into SQL) and `search` for the suppliers served by the NDC integration service (~120 supplier names). Same response shape; offers no longer carry `metadata`: the supplier state stays on the server (Redis, 20 min). **Off by default** until pricing is ported (see gaps) |
+
+Extra environment for OTP: `NDC_MESSAGING_URL`, `NDC_MESSAGING_CLIENT_ID`, `NDC_MESSAGING_API_KEY`
+(`NDC_MESSAGING_ACCEPT` optional): the legacy `NDC.messaging.url`, `client.id`, `api.key`, `accept`.
+
+Extra environment for e-mails: `NDC_MESSAGING_RECIPIENTS_URL`, `PORTAL_FRONTEND_URL`, `PORTAL_ASSET_BASE_URL`, `MAIL_FROM_ADDRESS`, `MAIL_REGISTRATION_NOTIFY_TO` (optional `MAIL_ADMIN_CONTACT_NO`, `MAIL_ADMIN_CONTACT_EMAIL`).
+
+Extra environment for top-up: `BOOKING_REF_PREFIX`, `PAYMENT_SURCHARGE_PERCENT`, `MPGS_BM_*` and `MPGS_CA_*` (session, order and capture URLs, merchant, username, password), `FAWRY_*` (merchant code, secure key, payment, status and callback URLs). See `odeysys-portal/src/main/resources/application.yml`.
+
+Flight search settings (environment variables; defaults in code): `ODEYSYS_FLIGHT_SEARCH_ENABLED` (default `false`), `ODEYSYS_FLIGHT_SEARCH_DEADLINE` (`75s`), `ODEYSYS_FLIGHT_SEARCH_MAX_CONCURRENT` (`50`), `ODEYSYS_FLIGHT_OFFER_TTL` (`20m`), and the supplier credential key `ODEYSYS_FLIGHT_CREDENTIALS_KEY` / `ODEYSYS_FLIGHT_CREDENTIALS_VECTOR` (the legacy `encode.key` / `encode.vector`; without them no supplier credential can be read and the search finds no accounts).
+
+## Known gaps (next slices)
+
+- **Session fields not filled yet** (legacy filled them for JSP pages): nationality list, `CURRENCYLIST`,
+  `decimalCount` (needs the legacy `project.decimal.default/limit` values), `productDetails` JSON.
+- **Sessions are per instance** (as on WildFly). Running several instances needs sticky sessions or Spring
+  Session on Redis.
+- **CSRF:** disabled, as in legacy, because the frontend sends no token. Revisit when the frontend can change
+  (`SameSite` cookie or a CSRF header).
+- Legacy and new servers do not share sessions: a user logs in on the one their frontend points to.
+- **Top-up:** the cash top-up mail goes without the receipt attachment (MailService has no attachments yet); the MPGS "Approve Top UP" approval mail is not ported; the wallet netting the legacy `GET /v2/topUp` did is dropped (the read is read-only).
+- **Flight search gaps:** no pricing stage yet (Drools rules, agency/branch/agent markups, discounts, service charges, BSP commission), so prices are net supplier fares and the search is disabled by default; not yet ported: deal codes (Galileo), admin promo codes (the credential `PROMO_CODE` is sent), sponsored flights, supplier filtration (`FlightSearchFiltrationService`: preferred airline, exclude-LCC list, near-by airports), blackout flights, flight tags, `get-upselling-flights`, GDS and LCC direct connectors (their accounts are skipped). Kept from legacy on purpose: `withBaggage` is always false for NDC offers; non-stop is not applied to NDC suppliers. Different from legacy: a credential without a timeout gets the default instead of none; change/cancel fee percentages other than 0 and 100 are shown (legacy lost them).
+- **Flights not ported yet:** fare confirmation, booking, itinerary, reissue, refund, import/transfer PNR, native command, `myQuotes` list and `v2/quotation` (they need the flight model and the rewritten connectors, see `docs/flight-connectors.md`).
+
+## Adding the admin app later
+
+1. Copy `odeysys-portal` to `odeysys-admin`, rename the package to `com.odeysys.admin`, set
+   `server.servlet.context-path: /odeysysadmin` and `finalName` `odeysysadmin`.
+2. Uncomment `<module>odeysys-admin</module>` in the parent `pom.xml`.
+3. Reuse `odeysys-common` services; only controllers and admin-only config go in the admin module.
+#   f l i g h t  
+ 
