@@ -47,7 +47,7 @@ public class SupplierAccountRepository {
     }
 
     private record PccRow(int credentialId, String credentialName, String currency, Integer searchLimit,
-                          String connectTimeout, String readTimeout) {
+                          String connectTimeout, String readTimeout, Integer pccClassification) {
     }
 
     /**
@@ -66,7 +66,7 @@ public class SupplierAccountRepository {
                         supplier.supplierType(), pcc.credentialId(), pcc.credentialName(), pcc.currency(),
                         pcc.searchLimit() == null ? 0 : pcc.searchLimit(),
                         timeout(pcc.connectTimeout(), defaultConnectTimeoutMs),
-                        timeout(pcc.readTimeout(), defaultReadTimeoutMs), credentials));
+                        timeout(pcc.readTimeout(), defaultReadTimeoutMs), credentials, pcc.pccClassification()));
             }
         }
         return accounts;
@@ -95,7 +95,7 @@ public class SupplierAccountRepository {
     private List<PccRow> findSearchPccs(int agencyGroupId, int supplierId) {
         return jdbc.sql("""
                         SELECT opm.CREDENTIAL_ID, scm.CREDENTIAL_NAME, cur.CURRENCY_CODE, scm.SEARCH_LIMIT,
-                               scm.CONNECTION_TIMEOUT, scm.READ_TIMEOUT
+                               scm.CONNECTION_TIMEOUT, scm.READ_TIMEOUT, scm.PCC_CLASSIFICATION
                         FROM TT_ORG_PCC_MAP opm
                         JOIN TT_ORGANIZATION om ON om.ORGANIZATION_ID = opm.ORGANIZATION_ID
                         JOIN TT_TS_SUPPLIER_CREDENTIAL scm ON scm.CREDENTIAL_ID = opm.CREDENTIAL_ID
@@ -104,7 +104,8 @@ public class SupplierAccountRepository {
                         ORDER BY opm.CREDENTIAL_ID""")
                 .params(agencyGroupId, supplierId, SEARCH_PCC)
                 .query((rs, n) -> new PccRow(rs.getInt(1), rs.getString(2), rs.getString(3),
-                        (Integer) rs.getObject(4), rs.getString(5), rs.getString(6)))
+                        (Integer) rs.getObject(4), rs.getString(5), rs.getString(6),
+                        rs.getObject(7) == null ? null : rs.getInt(7)))
                 .list();
     }
 

@@ -2,6 +2,7 @@ package com.odeysys.common.flight.client;
 
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.FlightSearchQuery;
+import com.odeysys.common.flight.model.SearchCodes;
 import com.odeysys.common.flight.model.SupplierAccount;
 
 import java.util.List;
@@ -24,8 +25,22 @@ public interface ShoppingConnector {
      */
     Result search(SupplierAccount account, FlightSearchQuery query, Context context);
 
-    /** @param agencyCurrency prices are converted to it; @param correlationId sent to the supplier for tracing */
-    record Context(String agencyCurrency, String correlationId) {
+    /**
+     * @param agencyCurrency prices are converted to it; @param correlationId sent to the supplier for tracing;
+     * @param codes          deal and admin promo codes of the searched account ({@link SearchCodes#NONE} when none)
+     */
+    record Context(String agencyCurrency, String correlationId, SearchCodes codes) {
+        public Context {
+            codes = codes == null ? SearchCodes.NONE : codes;
+        }
+
+        public Context(String agencyCurrency, String correlationId) {
+            this(agencyCurrency, correlationId, SearchCodes.NONE);
+        }
+
+        public Context withCodes(SearchCodes newCodes) {
+            return new Context(agencyCurrency, correlationId, newCodes);
+        }
     }
 
     record Result(List<FlightOffer> offers, String error) {

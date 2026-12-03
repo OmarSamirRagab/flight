@@ -66,6 +66,12 @@ public class SearchResponseMapper {
     /** @param roundUpStatus legacy session {@code roundUpStatus}; @param decimalCount currency decimal count */
     public SearchResponse map(Map<String, FlightOffer> offers, TripType tripType,
                                                int roundUpStatus, int decimalCount) {
+        return map(offers, tripType, roundUpStatus, decimalCount, null);
+    }
+
+    /** @param sponsoredOfferId the offer whose {@code properties.sponsored} is true, or null */
+    public SearchResponse map(Map<String, FlightOffer> offers, TripType tripType, int roundUpStatus,
+                              int decimalCount, String sponsoredOfferId) {
         Names names = names(offers.values());
         Map<String, SegmentType> segments = new LinkedHashMap<>();
         Map<String, JourneyType> journeys = new LinkedHashMap<>();
@@ -130,7 +136,7 @@ public class SearchResponseMapper {
             }
 
             OfferType offerDto = new OfferType(journeyIds, breakdowns, priceDetails(offer, rounding),
-                    properties(offer));
+                    properties(offer, entry.getKey().equals(sponsoredOfferId)));
             mapped.put(entry.getKey(), offerDto);
         }
 
@@ -188,7 +194,7 @@ public class SearchResponseMapper {
     }
 
     /** Legacy {@code FlightOptionPopulator}: refundable from the credential display name. */
-    private static OfferProperties properties(FlightOffer offer) {
+    private static OfferProperties properties(FlightOffer offer, boolean sponsored) {
         boolean refundable = false;
         if (offer.refundableInfo() != null) {
             String text = offer.refundableInfo().toLowerCase(Locale.ROOT);
@@ -197,7 +203,7 @@ public class SearchResponseMapper {
         }
         // withBaggage: legacy FlightOption.baggageAllowed was never set for NDC offers, so it was always false.
         return new OfferProperties(offer.supplierName(), offer.refundableInfo(), offer.multiCarrier(), false, null,
-                refundable, false, offer.supplierType(), false);
+                refundable, false, offer.supplierType(), sponsored);
     }
 
     private static TaxType penalty(FlightOffer.Penalty penalty, String code) {

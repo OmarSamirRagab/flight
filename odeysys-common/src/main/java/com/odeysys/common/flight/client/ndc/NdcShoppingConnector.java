@@ -79,8 +79,8 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector 
         String market = market(supplier, account);
         NdcSearchApi.SearchRequest request = new NdcSearchApi.SearchRequest(
                 supplier.serviceSupplier(), market, criteria(query), passengers(query), false, false,
-                account.credential("PROMO_CODE").map(code -> List.of(new NdcSearchApi.Code(code))).orElse(null),
-                null, UPSELLING_SERVICES.contains(supplier.serviceSupplier()));
+                promoCodes(account, context), dealCodes(context),
+                UPSELLING_SERVICES.contains(supplier.serviceSupplier()));
         NdcIntegrationClient.Endpoint endpoint = endpoint(url.get(), account);
 
         NdcSearchApi.SearchResponse response;
@@ -98,6 +98,23 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector 
 
         return new Result(limit(mapOffers(response, account, supplier, market, query, context), account.searchLimit()),
                 null);
+    }
+
+    /**
+     * Legacy {@code NDCSearchOperation}: the credential's {@code PROMO_CODE} first, then the admin promo codes of the
+     * account, without duplicates; null (field omitted) when there is none.
+     */
+    static List<NdcSearchApi.Code> promoCodes(SupplierAccount account, Context context) {
+        java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
+        account.credential("PROMO_CODE").ifPresent(codes::add);
+        codes.addAll(context.codes().promoCodes());
+        return codes.isEmpty() ? null : codes.stream().map(NdcSearchApi.Code::new).toList();
+    }
+
+    /** Deal codes of the account (NDCGal and Ethiopian only, see {@code SearchCodesService}); null when none. */
+    static List<NdcSearchApi.Code> dealCodes(Context context) {
+        List<String> codes = context.codes().dealCodes();
+        return codes.isEmpty() ? null : codes.stream().map(NdcSearchApi.Code::new).toList();
     }
 
     private static NdcIntegrationClient.Endpoint endpoint(String url, SupplierAccount account) {

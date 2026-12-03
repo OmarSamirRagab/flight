@@ -8,6 +8,7 @@ import com.odeysys.common.flight.service.FlightSearchService;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
 import com.odeysys.common.web.CorrelationIdFilter;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.flight.dto.PreferredAirline;
 import com.odeysys.portal.flight.dto.Route;
 import com.odeysys.portal.flight.dto.SearchRequest;
 import com.odeysys.portal.flight.dto.SearchResponse;
@@ -72,7 +73,7 @@ public class FlightSearchPortalService {
         log.info("[FlightSearchPortalService][search] agency={} offers={} supplierErrors={}", user.getAgencyCode(),
                 outcome.offers().size(), outcome.errors().size());
         return responseMapper.map(outcome.offers(), query.tripType(), user.getRoundUpStatus(),
-                user.getActualDecimalCount());
+                user.getActualDecimalCount(), outcome.sponsoredOfferId());
     }
 
     /** The searching agent as the flight services need it. */
@@ -134,7 +135,19 @@ public class FlightSearchPortalService {
             }
         }
         boolean baggageOnly = request.filters() != null && request.filters().isBaggageFareOnly();
-        return new FlightSearchQuery(tripType, legs, adults, children, infants, baggageOnly);
+        return new FlightSearchQuery(tripType, legs, adults, children, infants, baggageOnly,
+                preferredAirlines(request));
+    }
+
+    /** Codes of {@code filters.preferAirlines} as sent (legacy {@code prefAirlines}), blanks skipped. */
+    static List<String> preferredAirlines(SearchRequest request) {
+        if (request.filters() == null || request.filters().preferredAirline() == null) {
+            return List.of();
+        }
+        return request.filters().preferredAirline().stream()
+                .filter(airline -> airline != null && !isBlank(airline.airlineCode()))
+                .map(PreferredAirline::airlineCode)
+                .toList();
     }
 
     private static FlightSearchQuery.Leg leg(Route route, boolean reverse, LocalDate date) {

@@ -4,7 +4,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 
-/** Accepted for compatibility; legacy did not apply them to NDC suppliers either (see README). */
+/**
+ * Search form filters: {@code isBaggageFareOnly} and {@code preferAirlines} (supplier filtration) are applied; the
+ * others are accepted for compatibility, legacy did not apply them to NDC suppliers either (see README).
+ */
 public record Filters(@JsonProperty("isNearByAirport") boolean isNearByAirport,
                       @JsonProperty("isBaggageFareOnly") boolean isBaggageFareOnly,
                       @JsonProperty("isUpSelling") boolean isUpSelling,

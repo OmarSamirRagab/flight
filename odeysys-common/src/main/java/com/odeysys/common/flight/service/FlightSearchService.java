@@ -4,6 +4,7 @@ import com.odeysys.common.flight.client.ShoppingConnector;
 import com.odeysys.common.flight.model.BlackoutRule;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.FlightSearchQuery;
+import com.odeysys.common.flight.model.SearchCodes;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.repository.BlackoutFlightRepository;
 import com.odeysys.common.flight.repository.OfferStore;
@@ -47,12 +48,17 @@ public class FlightSearchService {
     private final SystemSettingService settings;
     private final BlackoutFlightRepository blackoutFlightRepository;
     private final PricingDataRepository referenceData;
+    private final SupplierFiltrationService filtration;
+    private final SearchCodesService searchCodes;
+    private final SponsoredFlightService sponsoredFlights;
     private final Duration deadline;
     private final Semaphore permits;
 
     public FlightSearchService(SupplierAccountRepository accounts, List<ShoppingConnector> connectors,
                                OfferStore offerStore, OfferPricer pricer, SystemSettingService settings,
                                BlackoutFlightRepository blackoutFlightRepository, PricingDataRepository referenceData,
+                               SupplierFiltrationService filtration, SearchCodesService searchCodes,
+                               SponsoredFlightService sponsoredFlights,
                                @Value("${odeysys.flight.search.deadline:75s}") Duration deadline,
                                @Value("${odeysys.flight.search.max-concurrent:50}") int maxConcurrent) {
         this.accounts = accounts;
@@ -62,6 +68,9 @@ public class FlightSearchService {
         this.settings = settings;
         this.blackoutFlightRepository = blackoutFlightRepository;
         this.referenceData = referenceData;
+        this.filtration = filtration;
+        this.searchCodes = searchCodes;
+        this.sponsoredFlights = sponsoredFlights;
         this.deadline = deadline;
         this.permits = new Semaphore(maxConcurrent);
     }
@@ -76,8 +85,15 @@ public class FlightSearchService {
                            int decimalCount) {
     }
 
-    /** @param offers by offer id, in supplier then supplier order; @param errors one line per failed account */
-    public record Outcome(boolean hasAccounts, Map<String, FlightOffer> offers, List<String> errors) {
+    /**
+     * @param offers by offer id, in supplier then supplier order; @param errors one line per failed account;
+     * @param sponsoredOfferId the offer shown as sponsored, or null
+     */
+    public record Outcome(boolean hasAccounts, Map<String, FlightOffer> offers, List<String> errors,
+                          String sponsoredOfferId) {
+        public Outcome(boolean hasAccounts, Map<String, FlightOffer> offers, List<String> errors) {
+            this(hasAccounts, offers, errors, null);
+        }
     }
 
     /** Thrown when the server already runs its maximum of searches (legacy token bucket). */
@@ -102,8 +118,9 @@ public class FlightSearchService {
     }
 
     private Outcome run(Searcher searcher, FlightSearchQuery query) {
-        List<SupplierAccount> searchAccounts = accounts.findSearchAccounts(searcher.agencyGroupId(),
-                searcher.branchGroupId());
+        List<SupplierAccount> searchAccounts = filtration.filter(accounts.findSearchAccounts(searcher.agencyGroupId(),
+                searcher.branchGroupId()), query, searcher.agencyCurrency());
+        Map<Integer, SearchCodes> codes = searchCodes.codes(searchAccounts, query);
         List<String> errors = new ArrayList<>();
         ShoppingConnector.Context context = new ShoppingConnector.Context(searcher.agencyCurrency(),
                 searcher.correlationId());
@@ -118,7 +135,8 @@ public class FlightSearchService {
                     log.info("[FlightSearchService][run] no connector for supplier {}", account.supplierName());
                     continue;
                 }
-                tasks.add(new Task(account, executor.submit(() -> connector.get().search(account, query, context))));
+                tasks.add(new Task(account, executor.submit(() -> connector.get().search(account, query,
+                        context.withCodes(codes.getOrDefault(account.credentialId(), SearchCodes.NONE))))));
             }
             if (tasks.isEmpty()) {
                 return new Outcome(false, Map.of(), List.of());
@@ -156,8 +174,9 @@ public class FlightSearchService {
                     credentialNames, java.time.LocalDate.now()));
             priced = removeBlacklisted(priced, query);
             priced = applyResultFilters(priced, query);
-            return new Outcome(true, store(searcher, query, SearchResultFilter.apply(priced, query.tripType())),
-                    List.copyOf(errors));
+            Map<String, FlightOffer> result = store(searcher, query, SearchResultFilter.apply(priced, query.tripType()));
+            return new Outcome(true, result, List.copyOf(errors),
+                    sponsoredFlights.sponsoredOfferId(searcher.countryId(), query.tripType(), result));
         } finally {
             // Not close(): it would wait for suppliers still reading past the deadline.
             executor.shutdownNow();

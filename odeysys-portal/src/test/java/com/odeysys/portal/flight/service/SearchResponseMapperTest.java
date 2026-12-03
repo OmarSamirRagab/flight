@@ -195,4 +195,20 @@ class SearchResponseMapperTest {
         node.propertyNames().forEach(names::add);
         return names;
     }
+
+    @Test
+    void sponsoredOfferIsFlaggedInItsProperties() {
+        Map<String, FlightOffer> offers = new LinkedHashMap<>();
+        offers.put("o1", offer("1000", List.of(journey("CAI", "DXB", LocalDateTime.of(2027, 1, 10, 8, 0), "910", 240))));
+        offers.put("o2", offer("1100", List.of(journey("CAI", "DXB", LocalDateTime.of(2027, 1, 10, 9, 0), "912", 240))));
+
+        JsonNode json = jsonMapper.valueToTree(mapper.map(offers, TripType.ONE_WAY, 1, 2, "o2"))
+                .get("searchOffers").get("offers");
+
+        assertThat(json.get("o1").get("properties").get("sponsored").asBoolean()).isFalse();
+        assertThat(json.get("o2").get("properties").get("sponsored").asBoolean()).isTrue();
+        JsonNode plain = jsonMapper.valueToTree(mapper.map(offers, TripType.ONE_WAY, 1, 2))
+                .get("searchOffers").get("offers");
+        assertThat(plain.get("o2").get("properties").get("sponsored").asBoolean()).isFalse();
+    }
 }

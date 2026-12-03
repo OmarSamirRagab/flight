@@ -8,12 +8,20 @@ import java.util.List;
  *
  * @param legs one per searched flight: one for one way, two for a round trip, two or more for multi-city
  * @param baggageFareOnly the "baggage fares only" search filter
+ * @param preferredAirlines airline codes of the search form's preferred airlines (legacy {@code prefAirlines}), never null
  */
 public record FlightSearchQuery(TripType tripType, List<Leg> legs, int adults, int children, int infants,
-                                boolean baggageFareOnly) {
+                                boolean baggageFareOnly, List<String> preferredAirlines) {
 
     public FlightSearchQuery {
         legs = List.copyOf(legs);
+        preferredAirlines = preferredAirlines == null ? List.of()
+                : preferredAirlines.stream().filter(java.util.Objects::nonNull).toList();
+    }
+
+    public FlightSearchQuery(TripType tripType, List<Leg> legs, int adults, int children, int infants,
+                             boolean baggageFareOnly) {
+        this(tripType, legs, adults, children, infants, baggageFareOnly, List.of());
     }
 
     public FlightSearchQuery(TripType tripType, List<Leg> legs, int adults, int children, int infants) {

@@ -117,4 +117,17 @@ class FlightSearchPortalServiceTest {
         assertThatThrownBy(() -> service.search(user(List.of(new PortalSessionUser.Product(1, "FL"))), oneWay))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(429));
     }
+
+    @Test
+    void preferredAirlinesOfTheFormGoIntoTheQuery() {
+        com.odeysys.portal.flight.dto.Filters filters = new com.odeysys.portal.flight.dto.Filters(false, false, false,
+                false, false, null, java.util.Arrays.asList(new com.odeysys.portal.flight.dto.PreferredAirline("MS",
+                "EgyptAir"), null, new com.odeysys.portal.flight.dto.PreferredAirline(" ", "x"),
+                new com.odeysys.portal.flight.dto.PreferredAirline("FZ", "flydubai")));
+        FlightSearchQuery query = FlightSearchPortalService.toQuery(new SearchRequest(null, "OneWay", "1", null, null,
+                filters, List.of(route("CAI", "DXB", IN_10))));
+        assertThat(query.preferredAirlines()).containsExactly("MS", "FZ");
+        assertThat(FlightSearchPortalService.toQuery(request("OneWay", List.of(route("CAI", "DXB", IN_10))))
+                .preferredAirlines()).isEmpty();
+    }
 }
