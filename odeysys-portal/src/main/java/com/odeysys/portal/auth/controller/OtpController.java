@@ -1,12 +1,11 @@
 package com.odeysys.portal.auth.controller;
 
 import com.odeysys.common.error.legacy.LegacyApiException;
-import com.odeysys.common.otp.OtpService;
+import com.odeysys.common.otp.service.OtpService;
 import com.odeysys.common.security.SessionAttributes;
-import com.odeysys.portal.auth.dto.OtpDtos;
-import com.odeysys.portal.auth.dto.OtpDtos.OtpVerify;
-import com.odeysys.portal.auth.dto.OtpDtos.ResendOtpRequest;
-import com.odeysys.portal.auth.dto.OtpDtos.SendOtpRequest;
+import com.odeysys.portal.auth.dto.OtpVerify;
+import com.odeysys.portal.auth.dto.ResendOtpRequest;
+import com.odeysys.portal.auth.dto.SendOtpRequest;
 import com.odeysys.portal.auth.service.AgentLoginService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -49,7 +48,7 @@ public class OtpController {
         if (message.contains("ERROR") || message.contains("Exceeded")) {
             throw LegacyApiException.badRequest(message);
         }
-        return OtpDtos.sent(request, otpService.otpLength());
+        return OtpVerify.sent(request, otpService.otpLength());
     }
 
     /** Success: the agent is logged in and the body is empty (legacy returned 200 with no body). */

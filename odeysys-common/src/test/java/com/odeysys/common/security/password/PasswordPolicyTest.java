@@ -1,6 +1,6 @@
 package com.odeysys.common.security.password;
 
-import com.odeysys.common.settings.SystemSettingService;
+import com.odeysys.common.settings.service.SystemSettingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;

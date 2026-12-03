@@ -4,6 +4,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({PortalProperties.class, com.odeysys.portal.topup.gateway.PaymentGatewayProperties.class})
+@EnableConfigurationProperties({PortalProperties.class, com.odeysys.portal.topup.client.PaymentGatewayProperties.class})
 public class PortalConfig {
 }

@@ -1,6 +1,6 @@
 package com.odeysys.common.config;
 
-import com.odeysys.common.messaging.NdcMessagingProperties;
+import com.odeysys.common.messaging.client.NdcMessagingProperties;
 import com.odeysys.common.security.LoginAttemptProperties;
 import com.odeysys.common.web.CorrelationIdFilter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

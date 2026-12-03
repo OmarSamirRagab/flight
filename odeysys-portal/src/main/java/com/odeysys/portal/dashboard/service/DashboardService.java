@@ -1,25 +1,25 @@
 package com.odeysys.portal.dashboard.service;
 
-import com.odeysys.common.jdbc.JdbcTimes;
 import com.odeysys.common.error.exception.NotFoundException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
-import com.odeysys.common.settings.SystemSettingService;
-import com.odeysys.portal.auth.session.PortalSessionUser;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.FlightReportResponse;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.KnowledgeBaseItem;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.MessageResponse;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.TaskRequest;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.TaskResponse;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.WalletResponse;
+import com.odeysys.common.settings.service.SystemSettingService;
+import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.dashboard.dto.FlightReportResponse;
+import com.odeysys.portal.dashboard.dto.KnowledgeBaseItem;
+import com.odeysys.portal.dashboard.dto.MessageResponse;
+import com.odeysys.portal.dashboard.dto.TaskRequest;
+import com.odeysys.portal.dashboard.dto.TaskResponse;
+import com.odeysys.portal.dashboard.dto.WalletResponse;
 import com.odeysys.portal.dashboard.dto.LoggedUserResponse;
+import com.odeysys.portal.dashboard.repository.DashboardRepository;
+import com.odeysys.portal.dashboard.repository.DashboardRepository.FinancialRow;
+import com.odeysys.portal.dashboard.repository.DashboardRepository.KbRow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,7 +46,7 @@ public class DashboardService {
     /** Legacy {@code periodTime}: 1 = last 7 days, 2 = last 30, 3 = last 365, anything else = today. */
     private static final Map<String, Integer> PERIOD_DAYS = Map.of("1", 7, "2", 30, "3", 365);
 
-    private final JdbcClient jdbc;
+    private final DashboardRepository repository;
     private final SystemSettingService settings;
 
     // ---------------------------------------------------------------- user details
@@ -75,14 +75,7 @@ public class DashboardService {
             return null;
         }
         try {
-            return jdbc.sql("""
-                            SELECT doc.PATH FROM TT_ORGANIZATION org
-                            JOIN TT_ORG_DOCUMENTS doc ON doc.ORGANIZATION_ID = org.ORGANIZATION_ID
-                            WHERE org.GROUP_ID = ? AND doc.DESCRIPTION = 'LOGO' AND doc.DOCUMENT_TYPE = 1
-                            ORDER BY doc.SEQUENCE LIMIT 1""")
-                    .param(Integer.valueOf(groupId))
-                    .query(String.class)
-                    .optional().orElse(null);
+            return repository.findAgencyLogo(Integer.valueOf(groupId));
         } catch (RuntimeException e) {
             log.error("[DashboardService][agencyLogo] group {}", groupId, e);
             return null;
@@ -91,29 +84,13 @@ public class DashboardService {
 
     // ---------------------------------------------------------------- wallet
 
-    private record FinancialRow(double walletAmount, double topupBalance, double topupReverse, double outstanding,
-                                int warningPrompt, int creditTerms, LocalDate creditTermsDate, boolean creditAgency,
-                                boolean blocked) {
-    }
-
     /**
      * Header wallet (legacy {@code DashBoardInterceptor} + {@code getOdeysysCreditWallet}). Read-only: legacy also
      * netted outstanding against the top-up balance with an UPDATE on every dashboard request; that write is not
      * repeated here (the legacy portal keeps doing it while both run).
      */
     public WalletResponse wallet(PortalSessionUser agent) {
-        Optional<FinancialRow> found = jdbc.sql("""
-                        SELECT WALLET_AMOUNT, TOPUP_BALANCE, TOPUP_REVERSE, ODEYSYS_OS, WARNING_PROMT, CREDIT_TERMS,
-                               CREDIT_TERMS_DATE, CREDIT_AGENCY, IS_BLOCKED
-                        FROM TT_ORG_FIN_DETAIL WHERE ORGANIZATION_ID = ? LIMIT 1""")
-                .param(agent.getAgencyCode())
-                .query((rs, i) -> {
-                    Date termsDate = rs.getDate(7);
-                    return new FinancialRow(rs.getDouble(1), rs.getDouble(2), rs.getDouble(3), rs.getDouble(4),
-                            rs.getInt(5), rs.getInt(6), termsDate == null ? null : termsDate.toLocalDate(),
-                            rs.getInt(8) != 0, rs.getBoolean(9));
-                })
-                .optional();
+        Optional<FinancialRow> found = repository.findFinancialRow(agent.getAgencyCode());
         if (found.isEmpty()) {
             return new WalletResponse(0, agent.getAgencyCurrency(), false, 0, false);
         }
@@ -135,10 +112,7 @@ public class DashboardService {
 
     /** {@code TT_TS_AGENT_STAFF.CREDIT_LIMIT}: percentage of the agency balance the agent may use (0 = all). */
     private double agentCreditPercent(int userId) {
-        return jdbc.sql("SELECT CREDIT_LIMIT FROM TT_TS_AGENT_STAFF WHERE USER_ID = ?")
-                .param(userId)
-                .query(String.class)
-                .list().stream().findFirst()
+        return repository.findAgentCreditLimits(userId).stream().findFirst()
                 .filter(value -> value != null && !value.isBlank())
                 .map(value -> {
                     try {
@@ -156,17 +130,7 @@ public class DashboardService {
     public FlightReportResponse flightReport(PortalSessionUser agent, String periodTime) {
         int days = PERIOD_DAYS.getOrDefault(periodTime, 0);
         try {
-            List<long[]> rows = jdbc.sql("""
-                            SELECT B.BOOKING_STATUS, COUNT(B.ORDER_ID)
-                            FROM TT_TS_FLIGHT_BOOK B
-                            INNER JOIN TT_TS_FB_INVOICE_DETAIL A ON A.FB_BOOKING_REF_NO = B.FB_BOOKING_REF_NO
-                            INNER JOIN TT_TS_AGENT_ORDER C ON B.ORDER_ID = C.ORDER_ID
-                            WHERE B.CREATION_TIME BETWEEN DATE(DATE_ADD(NOW(), INTERVAL ? DAY)) AND NOW()
-                              AND C.ORDER_TYPE = 0 AND B.AGENCY_ID = ?
-                            GROUP BY B.BOOKING_STATUS""")
-                    .params(-days, agent.getAgencyCode())
-                    .query((rs, i) -> new long[]{rs.getLong(1), rs.getLong(2)})
-                    .list();
+            List<long[]> rows = repository.countBookingsByStatus(days, agent.getAgencyCode());
             long ticketed = rows.stream().filter(r -> TICKETED_STATUSES.contains((int) r[0])).mapToLong(r -> r[1]).sum();
             long pending = rows.stream().filter(r -> !TICKETED_STATUSES.contains((int) r[0])).mapToLong(r -> r[1]).sum();
             return new FlightReportResponse(ticketed, pending, ticketed + pending);
@@ -180,17 +144,7 @@ public class DashboardService {
 
     /** The agent's open tasks, earliest due date first. */
     public List<TaskResponse> tasks(PortalSessionUser agent) {
-        return jdbc.sql("""
-                        SELECT TASK_ID, TASK_DUE_DATE, CREATION_TIME, TASK_MESSAGE FROM TT_TS_AGENT_TODOLIST
-                        WHERE CREATED_BY = ? AND TASK_STATUS = 1
-                        ORDER BY TASK_DUE_DATE IS NULL, TASK_DUE_DATE ASC""")
-                .param(agent.getUserId())
-                .query((rs, i) -> {
-                    Timestamp due = JdbcTimes.timestamp(rs, 2);
-                    return new TaskResponse(rs.getInt(1), due == null ? null : due.toString(),
-                            String.valueOf(JdbcTimes.timestamp(rs, 3)), rs.getString(4));
-                })
-                .list();
+        return repository.findOpenTasks(agent.getUserId());
     }
 
     /** Adds a task, or updates one the agent owns (an update also re-opens a deleted task, as legacy). */
@@ -203,21 +157,10 @@ public class DashboardService {
         }
         try {
             if (request.id() == null) {
-                jdbc.sql("""
-                                INSERT INTO TT_TS_AGENT_TODOLIST
-                                    (TASK_MESSAGE, TASK_DUE_DATE, TASK_STATUS, CREATED_BY, CREATION_TIME,
-                                     LAST_UPDATED_BY, LAST_MOD_TIME)
-                                VALUES (?, ?, 1, ?, ?, ?, ?)""")
-                        .params(request.task(), due, agent.getUserId(), now, agent.getUserId(), now)
-                        .update();
+                repository.insertTask(request.task(), due, agent.getUserId(), now);
                 return new MessageResponse(TASK_ADDED);
             }
-            jdbc.sql("""
-                            UPDATE TT_TS_AGENT_TODOLIST
-                            SET TASK_MESSAGE = ?, TASK_DUE_DATE = ?, TASK_STATUS = 1, LAST_UPDATED_BY = ?, LAST_MOD_TIME = ?
-                            WHERE TASK_ID = ? AND CREATED_BY = ?""")
-                    .params(request.task(), due, agent.getUserId(), now, request.id(), agent.getUserId())
-                    .update();
+            repository.updateTask(request.id(), request.task(), due, agent.getUserId(), now);
             return new MessageResponse(TASK_UPDATED);
         } catch (RuntimeException e) {
             log.error("[DashboardService][saveTask] agent {}", agent.getUserId(), e);
@@ -230,9 +173,7 @@ public class DashboardService {
     public MessageResponse deleteTask(PortalSessionUser agent, int taskId) {
         requireOwnTask(taskId, agent.getUserId());
         try {
-            int updated = jdbc.sql("UPDATE TT_TS_AGENT_TODOLIST SET TASK_STATUS = 0 WHERE TASK_ID = ?")
-                    .param(taskId)
-                    .update();
+            int updated = repository.softDeleteTask(taskId);
             return new MessageResponse(updated > 0 ? TASK_DELETED : TASK_NOT_FOUND);
         } catch (RuntimeException e) {
             log.error("[DashboardService][deleteTask] task {}", taskId, e);
@@ -241,20 +182,13 @@ public class DashboardService {
     }
 
     private void requireOwnTask(int taskId, int userId) {
-        Integer count = jdbc.sql("SELECT COUNT(*) FROM TT_TS_AGENT_TODOLIST WHERE TASK_ID = ? AND CREATED_BY = ?")
-                .params(taskId, userId)
-                .query(Integer.class)
-                .single();
+        Integer count = repository.countTasksOfUser(taskId, userId);
         if (count == null || count == 0) {
             throw LegacyErrorModelException.unauthorized();
         }
     }
 
     // ---------------------------------------------------------------- knowledge base
-
-    private record KbRow(int id, String label, String url, String description, LocalDateTime createdAt,
-                         LocalDateTime updatedAt, LocalDateTime viewedAt) {
-    }
 
     /**
      * Active knowledge-base items for the agent's country, newest first. Items older than
@@ -263,19 +197,7 @@ public class DashboardService {
     @Transactional
     public List<KnowledgeBaseItem> knowledgeBase(PortalSessionUser agent) {
         int countryId = agent.getCountryId() == null ? 0 : Integer.parseInt(agent.getCountryId());
-        List<KbRow> rows = jdbc.sql("""
-                        SELECT kb.KB_ID, kb.LABEL, kb.LINK, kb.DESCRIPTION, kb.CREATED_AT, kb.LAST_UPDATED_AT, v.VIEWED_AT
-                        FROM TT_KNOWLEDGE_BASE kb
-                        LEFT JOIN TT_KNOWLEDGE_BASE_VIEWED_AGENTS v ON v.KB_ID = kb.KB_ID AND v.AGENT_ID = ?
-                        WHERE kb.STATUS = 1
-                          AND (kb.IS_ALL_COUNTRIES = 1
-                               OR EXISTS (SELECT 1 FROM TT_KNOWLEDGE_BASE_COUNTRIES c
-                                          WHERE c.KB_ID = kb.KB_ID AND c.COUNTRY_ID = ?))
-                        ORDER BY kb.KB_ID DESC""")
-                .params(agent.getUserId(), countryId)
-                .query((rs, i) -> new KbRow(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        toLocal(JdbcTimes.timestamp(rs, 5)), toLocal(JdbcTimes.timestamp(rs, 6)), toLocal(JdbcTimes.timestamp(rs, 7))))
-                .list();
+        List<KbRow> rows = repository.findKnowledgeBase(agent.getUserId(), countryId);
 
         int newTagDays = settings.getValue(KB_NEW_TAG_DAYS).map(String::trim).map(Integer::parseInt).orElse(0);
         LocalDateTime newSince = LocalDateTime.now().minusDays(newTagDays);
@@ -294,14 +216,7 @@ public class DashboardService {
     @Transactional
     public void markKnowledgeBaseViewed(PortalSessionUser agent, int id) {
         int countryId = agent.getCountryId() == null ? 0 : Integer.parseInt(agent.getCountryId());
-        Integer visible = jdbc.sql("""
-                        SELECT COUNT(*) FROM TT_KNOWLEDGE_BASE kb
-                        WHERE kb.KB_ID = ? AND kb.STATUS = 1
-                          AND (kb.IS_ALL_COUNTRIES = 1
-                               OR EXISTS (SELECT 1 FROM TT_KNOWLEDGE_BASE_COUNTRIES c
-                                          WHERE c.KB_ID = kb.KB_ID AND c.COUNTRY_ID = ?))""")
-                .params(id, countryId)
-                .query(Integer.class).single();
+        Integer visible = repository.countVisibleKnowledgeBase(id, countryId);
         if (visible == null || visible == 0) {
             throw new NotFoundException("Knowledge base item " + id + " not found");
         }
@@ -310,15 +225,7 @@ public class DashboardService {
 
     private LocalDateTime markViewed(int kbId, int userId) {
         LocalDateTime now = LocalDateTime.now();
-        jdbc.sql("""
-                        INSERT INTO TT_KNOWLEDGE_BASE_VIEWED_AGENTS (KB_ID, AGENT_ID, VIEWED_AT) VALUES (?, ?, ?)
-                        ON DUPLICATE KEY UPDATE VIEWED_AT = VALUES(VIEWED_AT)""")
-                .params(kbId, userId, Timestamp.valueOf(now))
-                .update();
+        repository.upsertKnowledgeBaseView(kbId, userId, now);
         return now;
-    }
-
-    private static LocalDateTime toLocal(Timestamp timestamp) {
-        return timestamp == null ? null : timestamp.toLocalDateTime();
     }
 }

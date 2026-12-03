@@ -1,6 +1,6 @@
 package com.odeysys.common.user.repository;
 
-import com.odeysys.common.user.entity.User;
+import com.odeysys.common.user.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

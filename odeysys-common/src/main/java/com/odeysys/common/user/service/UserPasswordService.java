@@ -1,8 +1,8 @@
 package com.odeysys.common.user.service;
 
 import com.odeysys.common.security.password.PasswordHistoryService;
+import com.odeysys.common.user.repository.UserPasswordRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,18 +18,14 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class UserPasswordService {
 
-    private final JdbcClient jdbc;
+    private final UserPasswordRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordHistoryService history;
 
     @Transactional
     public boolean changePassword(int userId, String newPassword) {
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
-        int updated = jdbc.sql("""
-                        UPDATE TT_USER SET PASSWORD = ?, LAST_MOD_TIME = ?, LAST_MODIFIED_PASS_TIME = ?
-                        WHERE USER_ID = ?""")
-                .params(passwordEncoder.encode(newPassword), now, now, userId)
-                .update();
+        int updated = repository.updatePassword(userId, passwordEncoder.encode(newPassword), now);
         if (updated > 0) {
             history.record(userId, newPassword);
         }
@@ -38,9 +34,6 @@ public class UserPasswordService {
 
     /** The stored BCrypt hash, or null for an unknown user. */
     public String currentHash(int userId) {
-        return jdbc.sql("SELECT PASSWORD FROM TT_USER WHERE USER_ID = ?")
-                .param(userId)
-                .query(String.class)
-                .optional().orElse(null);
+        return repository.passwordHash(userId).orElse(null);
     }
 }

@@ -3,7 +3,7 @@ package com.odeysys.portal.auth.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.odeysys.common.otp.OtpService.AvailableChannel;
+import com.odeysys.common.otp.service.OtpService.AvailableChannel;
 
 import java.util.Set;
 

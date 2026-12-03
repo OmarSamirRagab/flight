@@ -1,7 +1,7 @@
 package com.odeysys.common.security;
 
-import com.odeysys.common.settings.SystemSettingService;
-import com.odeysys.common.user.entity.User;
+import com.odeysys.common.settings.service.SystemSettingService;
+import com.odeysys.common.user.model.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

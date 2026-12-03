@@ -2,22 +2,22 @@ package com.odeysys.portal.auth.service;
 
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.PasswordExpiredException;
-import com.odeysys.common.otp.ContactFormats;
-import com.odeysys.common.otp.OtpService;
-import com.odeysys.common.otp.OtpService.AvailableChannel;
-import com.odeysys.common.otp.TrustedDeviceService;
+import com.odeysys.common.otp.service.ContactFormats;
+import com.odeysys.common.otp.service.OtpService;
+import com.odeysys.common.otp.service.OtpService.AvailableChannel;
+import com.odeysys.common.otp.service.TrustedDeviceService;
 import com.odeysys.common.security.LoginAttemptService;
 import com.odeysys.common.security.LoginAttemptService.LoginLockStoreUnavailableException;
 import com.odeysys.common.security.PasswordExpiryPolicy;
 import com.odeysys.common.security.SessionAttributes;
-import com.odeysys.common.user.entity.User;
+import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
 import com.odeysys.portal.auth.dto.LoginRequest;
 import com.odeysys.portal.auth.dto.LoginResponse;
-import com.odeysys.portal.auth.repository.AgentLoginQueries;
-import com.odeysys.portal.auth.repository.AgentLoginQueries.CompanyDetails;
-import com.odeysys.portal.auth.repository.AgentLoginQueries.OrganizationStatus;
-import com.odeysys.portal.auth.session.PortalSessionUser;
+import com.odeysys.portal.auth.repository.AgentLoginRepository;
+import com.odeysys.portal.auth.repository.AgentLoginRepository.CompanyDetails;
+import com.odeysys.portal.auth.repository.AgentLoginRepository.OrganizationStatus;
+import com.odeysys.portal.auth.model.PortalSessionUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
@@ -47,7 +47,7 @@ public class AgentLoginService {
     static final String UNEXPECTED_ERROR = "An unexpected error occurred. Please contact the administrator.";
 
     private final UserRepository userRepository;
-    private final AgentLoginQueries queries;
+    private final AgentLoginRepository queries;
     private final LoginAttemptService loginAttempts;
     private final PasswordExpiryPolicy passwordExpiry;
     private final TrustedDeviceService trustedDevices;
@@ -55,7 +55,7 @@ public class AgentLoginService {
     private final PasswordEncoder passwordEncoder;
     private final String instanceId;
 
-    public AgentLoginService(UserRepository userRepository, AgentLoginQueries queries,
+    public AgentLoginService(UserRepository userRepository, AgentLoginRepository queries,
                              LoginAttemptService loginAttempts, PasswordExpiryPolicy passwordExpiry,
                              TrustedDeviceService trustedDevices, OtpService otpService,
                              PasswordEncoder passwordEncoder, @Value("${odeysys.instance-id}") String instanceId) {
@@ -243,7 +243,7 @@ public class AgentLoginService {
         try {
             String ip = httpRequest.getRemoteAddr() == null ? "" : httpRequest.getRemoteAddr();
             String browser = httpRequest.getHeader("User-Agent") == null ? "" : httpRequest.getHeader("User-Agent");
-            queries.insertLoginAudit(new AgentLoginQueries.LoginAudit(
+            queries.insertLoginAudit(new AgentLoginRepository.LoginAudit(
                     Integer.valueOf(user.getAgencyId()), user.getAgencyCode(), user.getAgencyName(),
                     user.getUserId(), user.getAgentName(), ip, browser, sessionId, instanceId));
         } catch (RuntimeException e) {

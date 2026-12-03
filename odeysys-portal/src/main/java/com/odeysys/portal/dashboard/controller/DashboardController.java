@@ -1,12 +1,12 @@
 package com.odeysys.portal.dashboard.controller;
 
-import com.odeysys.portal.auth.session.PortalSessionUser;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.FlightReportResponse;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.KnowledgeBaseItem;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.MessageResponse;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.TaskRequest;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.TaskResponse;
-import com.odeysys.portal.dashboard.dto.DashboardDtos.WalletResponse;
+import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.dashboard.dto.FlightReportResponse;
+import com.odeysys.portal.dashboard.dto.KnowledgeBaseItem;
+import com.odeysys.portal.dashboard.dto.MessageResponse;
+import com.odeysys.portal.dashboard.dto.TaskRequest;
+import com.odeysys.portal.dashboard.dto.TaskResponse;
+import com.odeysys.portal.dashboard.dto.WalletResponse;
 import com.odeysys.portal.dashboard.dto.LoggedUserResponse;
 import com.odeysys.portal.dashboard.service.DashboardService;
 import lombok.RequiredArgsConstructor;

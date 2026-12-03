@@ -6,6 +6,8 @@ works unchanged. The agent portal comes first; admin follows with the same patte
 
 ## Modules
 
+Package layout and rules (controller / dto / service / repository / model / enums / client per feature, all SQL in repositories): see `docs/structure.md`.
+
 ```
 odeysys-boot/                    parent POM (spring-boot-starter-parent 4.0.7, Java 21)
 ├── odeysys-common/              shared jar: used by portal now and by admin later

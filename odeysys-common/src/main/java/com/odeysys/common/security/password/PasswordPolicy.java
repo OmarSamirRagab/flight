@@ -1,6 +1,6 @@
 package com.odeysys.common.security.password;
 
-import com.odeysys.common.settings.SystemSettingService;
+import com.odeysys.common.settings.service.SystemSettingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
