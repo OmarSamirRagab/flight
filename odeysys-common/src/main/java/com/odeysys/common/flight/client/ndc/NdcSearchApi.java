@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.odeysys.common.flight.model.ConfirmedOfferFlags;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -143,6 +144,82 @@ public final class NdcSearchApi {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Tax(String code, Money amount) {
+    }
+
+    /**
+     * {@code POST /api/FlightSearch/FareConfirm} request (legacy {@code models.primarytypes.FareConfirmRequestDto}):
+     * nulls written, as legacy Jackson 2 did.
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record FareConfirmRequest(String supplier, String credentialsSelector, String searchResponseId,
+                                     String selectedOfferId) {
+    }
+
+    /**
+     * {@code POST /api/V2/FlightSearch/FareConfirm} request (legacy
+     * {@code ndcintegration.v2.models.primarytypes.FareConfirmRequestDto}): {@code responseId} is the search response id
+     * again.
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record FareConfirmV2Request(String supplier, String credentialsSelector, String searchResponseId,
+                                       String responseId, String selectedOfferId) {
+    }
+
+    /** Fare-confirm answer, V1 and V2: the search maps plus the one confirmed offer. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record FareConfirmResponse(
+            String responseId,
+            String supplier,
+            Map<String, Journey> journeys,
+            Map<String, Segment> flightSegments,
+            Map<String, PriceClass> priceClasses,
+            Map<String, Baggage> baggageDetails,
+            ConfirmedOffer selectedOffer) {
+
+        public SearchResponse asSearchResponse() {
+            return new SearchResponse(responseId, supplier, journeys, flightSegments, priceClasses, baggageDetails,
+                    selectedOffer == null ? List.of() : List.of(selectedOffer.asOffer()));
+        }
+    }
+
+    /**
+     * The confirmed offer: a search {@link Offer} plus the V2 flags (legacy v2 {@code OfferType} / {@code BookOfferType}).
+     * Flag names are the bean names legacy Jackson 2 read through the setters ({@code setDealCodeApplied} →
+     * {@code dealCodeApplied}, {@code setPromoted} → {@code promoted}, ...); absent in V1 answers, so false.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ConfirmedOffer(
+            String offerId,
+            List<String> offerJourneys,
+            List<PaxBreakdown> passengerFareBreakdown,
+            PriceDetails priceDetails,
+            @JsonAlias("Refundability") String refundability,
+            Boolean haveBundles,
+            Boolean canBeHeld,
+            Boolean dealCodeApplied,
+            String appliedDealCode,
+            Boolean promoted,
+            String appliedPromotionCode,
+            Boolean ancillaryRequired,
+            Boolean offerHasAncillary,
+            Boolean baggageRequired,
+            Boolean mealRequired,
+            Boolean seatMapRequired,
+            Boolean offerHasSeat) {
+
+        public Offer asOffer() {
+            return new Offer(offerId, offerJourneys, passengerFareBreakdown, priceDetails, refundability);
+        }
+
+        public ConfirmedOfferFlags flags() {
+            return new ConfirmedOfferFlags(is(haveBundles), is(canBeHeld),
+                    is(dealCodeApplied), appliedDealCode, is(promoted), appliedPromotionCode, is(ancillaryRequired),
+                    is(offerHasAncillary), is(baggageRequired), is(mealRequired), is(seatMapRequired), is(offerHasSeat));
+        }
+
+        private static boolean is(Boolean value) {
+            return Boolean.TRUE.equals(value);
+        }
     }
 
     /** Error body (legacy {@code refactor.types.ErrorType}). */

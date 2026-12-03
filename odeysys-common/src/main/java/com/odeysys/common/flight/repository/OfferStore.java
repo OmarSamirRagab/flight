@@ -38,9 +38,17 @@ public class OfferStore {
         this.ttl = ttl;
     }
 
-    /** @param agencyCode and {@code userId} own the offer; another agency cannot use it */
+    /**
+     * @param agencyCode and {@code userId} own the offer; another agency cannot use it
+     * @param upsell     the offer is a branded fare (legacy {@code isUpSellingOption}): fare confirmation keeps it as is
+     */
     public record StoredOffer(String offerId, String agencyCode, int userId, FlightSearchQuery query,
-                              FlightOffer offer) {
+                              FlightOffer offer, boolean upsell) {
+
+        /** A search offer. */
+        public StoredOffer(String offerId, String agencyCode, int userId, FlightSearchQuery query, FlightOffer offer) {
+            this(offerId, agencyCode, userId, query, offer, false);
+        }
     }
 
     /** Stores all offers in one round trip. A Redis failure is logged: the search still answers. */

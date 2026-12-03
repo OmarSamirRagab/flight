@@ -72,6 +72,12 @@ public class SearchResponseMapper {
     /** @param sponsoredOfferId the offer whose {@code properties.sponsored} is true, or null */
     public SearchResponse map(Map<String, FlightOffer> offers, TripType tripType, int roundUpStatus,
                               int decimalCount, String sponsoredOfferId) {
+        return map(offers, tripType, roundUpStatus, decimalCount, sponsoredOfferId, BigDecimal.ZERO);
+    }
+
+    /** @param agentMarkup the agent's on-the-fly markup of the offers (fare confirmation), 0 in search */
+    private SearchResponse map(Map<String, FlightOffer> offers, TripType tripType, int roundUpStatus,
+                               int decimalCount, String sponsoredOfferId, BigDecimal agentMarkup) {
         Names names = names(offers.values());
         Map<String, SegmentType> segments = new LinkedHashMap<>();
         Map<String, JourneyType> journeys = new LinkedHashMap<>();
@@ -125,8 +131,9 @@ public class SearchResponseMapper {
                 FlightOffer.PaxCharges charges = pricing(offer).of(paxFare.type());
                 double agencyShare = totalPax == 0 ? 0
                         : pricing(offer).agencyMarkup().doubleValue() / totalPax * paxFare.count();
+                double agentShare = totalPax == 0 ? 0 : agentMarkup.doubleValue() / totalPax * paxFare.count();
                 BigDecimal paxBase = BigDecimal.valueOf(paxFare.base().doubleValue() + charges.markup().doubleValue()
-                        + agencyShare);
+                        + agencyShare + agentShare);
                 breakdowns.add(new PassengerFareBreakdown(paxFare.type().name(), paxFare.count(),
                         rounding.plain(paxFare.taxes(), currency), rounding.plain(paxBase, currency),
                         rounding.plain(paxBase.subtract(charges.discount()), currency),
@@ -135,7 +142,7 @@ public class SearchResponseMapper {
                         penalty(offer.cancelFee(), "CancelFee"), details));
             }
 
-            OfferType offerDto = new OfferType(journeyIds, breakdowns, priceDetails(offer, rounding),
+            OfferType offerDto = new OfferType(journeyIds, breakdowns, priceDetails(offer, rounding, agentMarkup),
                     properties(offer, entry.getKey().equals(sponsoredOfferId)));
             mapped.put(entry.getKey(), offerDto);
         }
@@ -160,14 +167,23 @@ public class SearchResponseMapper {
         return map(offers, tripType, roundUpStatus, decimalCount).searchOffers();
     }
 
-    private PriceDetailsType priceDetails(FlightOffer offer, Rounding rounding) {
+    /**
+     * Offers only, with the agent's on-the-fly markup in the base, the totals and {@code onFlyMarkupAmount} (legacy
+     * {@code OfferPriceCalculation} / {@code PaxPriceCalculation}), for fare confirmation.
+     */
+    public OffersResponse mapOffers(Map<String, FlightOffer> offers, TripType tripType, int roundUpStatus,
+                                    int decimalCount, BigDecimal agentMarkup) {
+        return map(offers, tripType, roundUpStatus, decimalCount, null, agentMarkup).searchOffers();
+    }
+
+    private PriceDetailsType priceDetails(FlightOffer offer, Rounding rounding, BigDecimal agentMarkup) {
         FlightOffer.Price price = offer.price();
         FlightOffer.Pricing pricing = pricing(offer);
         String currency = price.currency();
         BigDecimal base = BigDecimal.valueOf(price.base().doubleValue() + pricing.markup().doubleValue()
-                + pricing.agencyMarkup().doubleValue());
+                + pricing.agencyMarkup().doubleValue() + agentMarkup.doubleValue());
         BigDecimal withoutRules = price.taxes().add(base);
-        BigDecimal total = offer.sellingTotal();
+        BigDecimal total = agentMarkup.signum() == 0 ? offer.sellingTotal() : offer.sellingTotal().add(agentMarkup);
         FlightOffer.DiscountOffer discountOffer = pricing.offer();
         return new PriceDetailsType(
                 rounding.plain(price.taxes(), currency),
@@ -180,7 +196,7 @@ public class SearchResponseMapper {
                 null,
                 rounding.offer(total, currency),
                 rounding.ceilToUnit(total, currency),
-                rounding.plain(BigDecimal.ZERO, currency),
+                rounding.plain(agentMarkup, currency),
                 discountOffer == null ? null : new DiscountOffer(discountOffer.id(),
                         discountOffer.imagePath(), discountOffer.description()),
                 null);

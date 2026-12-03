@@ -31,11 +31,11 @@ import java.util.List;
 @Service
 public class FlightSearchPortalService {
 
-    static final String MSG_SESSION_EXPIRED = "Your session has expired. Please log in again.";
+    public static final String MSG_SESSION_EXPIRED = "Your session has expired. Please log in again.";
     static final String MSG_INVALID_DATE = "Please Choose Valid Date";
     static final String MSG_NO_RESULTS = "No Results";
     static final String MSG_TOO_MANY = "Can't proceed with your request at the moment, Please Try again";
-    static final String MSG_DISABLED = "Flight search is not available on this server yet";
+    public static final String MSG_DISABLED = "Flight search is not available on this server yet";
     private static final DateTimeFormatter ROUTE_DATE = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     private final FlightSearchService searchService;
@@ -77,14 +77,14 @@ public class FlightSearchPortalService {
     }
 
     /** The searching agent as the flight services need it. */
-    static FlightSearchService.Searcher searcher(PortalSessionUser user) {
+    public static FlightSearchService.Searcher searcher(PortalSessionUser user) {
         return new FlightSearchService.Searcher(Integer.parseInt(user.getAgentId()),
                 Integer.parseInt(user.getBranchId()), user.getAgencyCode(), user.getUserId(), user.getAgencyCurrency(),
                 MDC.get(CorrelationIdFilter.MDC_KEY), user.getCountryId(), user.getBookingFrom(),
                 user.getActualDecimalCount());
     }
 
-    static boolean sellsFlights(PortalSessionUser user) {
+    public static boolean sellsFlights(PortalSessionUser user) {
         return user.getProducts() != null && user.getProducts().stream()
                 .anyMatch(product -> product.productId() == SupplierAccountRepository.FLIGHT_PRODUCT_ID);
     }

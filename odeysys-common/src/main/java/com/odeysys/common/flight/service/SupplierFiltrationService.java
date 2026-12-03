@@ -56,18 +56,32 @@ public class SupplierFiltrationService {
         if (accounts.isEmpty()) {
             return accounts;
         }
-        List<SupplierAccount> result = byAirports(accounts, query);
-        result = byRoutes(result, query);
-        result = result.stream()
-                .filter(account -> searchClassification(account.pccClassification()))
-                .filter(account -> currencySupported(account.currency(), agencyCurrency))
-                .filter(account -> tripTypeSupported(account.supplierName(), query.tripType()))
-                .filter(account -> preferredAirlinesAllowed(query.preferredAirlines(), account.supplierName()))
-                .toList();
+        List<SupplierAccount> result = logRemoved("airport white/blacklist", accounts, byAirports(accounts, query));
+        result = logRemoved("credential routes", result, byRoutes(result, query));
+        result = keep("PCC classification", result, account -> searchClassification(account.pccClassification()));
+        result = keep("currency or exchange rate", result,
+                account -> currencySupported(account.currency(), agencyCurrency));
+        result = keep("trip type", result, account -> tripTypeSupported(account.supplierName(), query.tripType()));
+        result = keep("preferred airlines", result,
+                account -> preferredAirlinesAllowed(query.preferredAirlines(), account.supplierName()));
         if (result.size() != accounts.size()) {
             log.info("[SupplierFiltrationService][filter] {} of {} accounts kept", result.size(), accounts.size());
         }
         return result;
+    }
+
+    private static List<SupplierAccount> keep(String step, List<SupplierAccount> accounts,
+                                              java.util.function.Predicate<SupplierAccount> allowed) {
+        return logRemoved(step, accounts, accounts.stream().filter(allowed).toList());
+    }
+
+    /** Logs each account a step removed, so an empty search can be explained from the log. */
+    private static List<SupplierAccount> logRemoved(String step, List<SupplierAccount> before,
+                                                    List<SupplierAccount> after) {
+        before.stream().filter(account -> !after.contains(account)).forEach(account -> log.info(
+                "[SupplierFiltrationService][filter] {}/{} removed by {}", account.supplierName(),
+                account.credentialId(), step));
+        return after;
     }
 
     // ---- B. airport white/blacklist ----

@@ -97,7 +97,8 @@ public class FlightUpsellService {
         for (FlightOffer offer : shown) {
             String id = UUID.randomUUID().toString();
             byId.put(id, offer);
-            toStore.put(id, new OfferStore.StoredOffer(id, searcher.agencyCode(), searcher.userId(), query, offer));
+            toStore.put(id, new OfferStore.StoredOffer(id, searcher.agencyCode(), searcher.userId(), query, offer,
+                    true));
         }
         offerStore.saveAll(toStore);
         return new Outcome(true, byId, query.tripType());

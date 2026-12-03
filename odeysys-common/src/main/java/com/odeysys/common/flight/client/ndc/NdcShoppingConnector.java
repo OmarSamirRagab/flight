@@ -1,7 +1,9 @@
 package com.odeysys.common.flight.client.ndc;
 
+import com.odeysys.common.flight.client.FareConfirmConnector;
 import com.odeysys.common.flight.client.ShoppingConnector;
 import com.odeysys.common.flight.client.UpsellConnector;
+import com.odeysys.common.flight.model.ConfirmedOfferFlags;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.FlightSearchQuery;
 import com.odeysys.common.flight.model.PaxType;
@@ -32,11 +34,13 @@ import java.util.Set;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector {
+public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector, FareConfirmConnector {
 
     public static final String NAME = "ndc";
     private static final String SEARCH_PATH = "/api/FlightSearch/Search";
     private static final String UPSELL_PATH = "/api/FlightSearch/UpSelling";
+    private static final String FARE_CONFIRM_PATH = "/api/FlightSearch/FareConfirm";
+    private static final String FARE_CONFIRM_V2_PATH = "/api/V2/FlightSearch/FareConfirm";
     /**
      * Supplier names whose legacy class allowed upselling ({@code setUpSellingAllowed(true)}): AegeanUAE, the AJet,
      * SpiceJet, FlyDubai and Amadeus NDC families, NDCGal, NDCsbr, TravelportNdc.
@@ -45,6 +49,30 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector 
             "AJetKWI", "NDCGal", "Spicejet", "SpiceJetKSA", "SpiceJetUAE", "SpiceJetUSA", "SpiceJetKWI", "FlyDubi",
             "FlyDubiUAE", "FlyDubaiKSA", "FlyDubaiUSA", "FlyDubaiKWI", "NDCsbr", "AmadeusNDC", "AmadeusUAENDC",
             "AmadeusKSANDC", "TravelportNdc");
+    /**
+     * Supplier names whose legacy class allowed the ancillary flow or the seat map ({@code isAncillaryFlowAllowed()} or
+     * {@code isSeatMapAllowed()}), so {@code AbstractNDCIntegration.resolveVersion} sent them to the V2 operations: the
+     * Aegean, AirCairo, AJet, Amadeus NDC (AmadeusXNDC), EgyptAir, Jazeera V4, Ethiopian, FlyAdeal, FlyDubai, FlyNas,
+     * GulfAir, OmanAir, RiyadhAir, SpiceJet, Tarco and Turkish Airlines families and IndiaAirLine.
+     */
+    static final Set<String> V2_SUPPLIERS = Set.of(
+            "AegeanNdc", "AegeanUAE", "AegeanKSA", "AegeanUSA", "AegeanKWI",
+            "AirSMCairo", "AirSMCairoUSA", "AirSMCairoUAE", "AirSMCairoKSA", "AirCairoKWI",
+            "AJet", "AJetUSA", "AJetUAE", "AJetKSA", "AJetKWI",
+            "AmadeusNDC", "AmadeusUAENDC", "AmadeusKSANDC",
+            "EgyptAirUAE", "EgyptAirKSA", "EgyptAirUSA", "EgyptAirKWI", "EgyptAirEgy",
+            "ElJazeeraV4", "JazeeraV4EGY", "JazeeraV4KSA", "JazeeraV4UAE", "JazeeraV4KWI", "JazeeraV4USA",
+            "EthiopianEGY", "EthiopianUAE", "EthiopianKSA", "EthiopianUSA",
+            "FlyAdealNDC", "FlyAdealUSA", "FlyAdealUAE", "FlyAdealKSA", "FlyAdealKWI",
+            "FlyDubi", "FlyDubiUAE", "FlyDubaiKSA", "FlyDubaiUSA", "FlyDubaiKWI",
+            "FlyNasKSA", "FlyNas", "FlyNasUAE", "FlyNasUSA", "FlyNasKWI",
+            "GulfAirEgy", "GulfAirUAE", "GulfAirKSA", "GulfAirUSA", "GulfAirKWI",
+            "IndiaAirLine",
+            "OmanAirNdc", "OmanAirKSA", "OmanAirUAE", "OmanAirUSA", "OmanAirKWI",
+            "RiyadhAirEGY", "RiyadhAirKSA", "RiyadhAirUAE", "RiyadhAirUSA", "RiyadhAirKWI",
+            "Spicejet", "SpiceJetKSA", "SpiceJetUAE", "SpiceJetUSA", "SpiceJetKWI",
+            "Tarco", "TarcoUAE", "TarcoEGY", "TarcoKSA", "TarcoUSA", "TarcoKWI",
+            "TurkishAirlines", "TurkishAirlinesUAE", "TurkishAirlinesKSA", "TurkishAirlinesUSA", "TurkishAirlinesKWI");
     /** Legacy {@code NDCGal}: the market comes from the credential's {@code PCC_NAME}. */
     private static final Set<String> GDS_SERVICES = Set.of("Galileo");
     /** Legacy {@code isSearchUpsellingAllowed}: AJet, FlyDubai and SpiceJet classes. */
@@ -179,6 +207,72 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector 
             return new Result(List.of(), null);
         }
         return new Result(mapOffers(response.asSearchResponse(), account, supplier, market, query, context), null);
+    }
+
+    @Override
+    public boolean supportsFareConfirm(SupplierAccount account) {
+        return supports(account);
+    }
+
+    /**
+     * Legacy {@code NDCFareConfirmOperation} (refactor = V1, v2 = V2): the supplier re-prices the searched offer. The
+     * confirmed offer keeps the search response id in its state, with the confirmed offer id; it is converted to the
+     * agency currency like a search offer.
+     */
+    @Override
+    public FareConfirmConnector.Confirmation fareConfirm(SupplierAccount account, FlightSearchQuery query,
+                                                   SupplierOfferState offer, Context context) {
+        NdcSupplierCatalog.NdcSupplier supplier = catalog.find(account.supplierName()).orElseThrow();
+        Optional<String> url = account.credential("NDC_URL");
+        if (url.isEmpty()) {
+            return FareConfirmConnector.Confirmation.failed("Credential " + account.credentialId() + " has no NDC_URL");
+        }
+        String market = market(supplier, account);
+        boolean v2 = V2_SUPPLIERS.contains(account.supplierName());
+        NdcSearchApi.FareConfirmResponse response;
+        try {
+            response = client.post(fareConfirmEndpoint(url.get(), account),
+                    v2 ? FARE_CONFIRM_V2_PATH : FARE_CONFIRM_PATH,
+                    fareConfirmRequest(v2, supplier.serviceSupplier(), market, offer),
+                    NdcSearchApi.FareConfirmResponse.class, context.correlationId());
+        } catch (NdcIntegrationClient.NdcCallException e) {
+            return FareConfirmConnector.Confirmation.failed(describe(e));
+        } catch (JacksonException e) {
+            return FareConfirmConnector.Confirmation.failed("Unreadable fare-confirm answer: " + e.getOriginalMessage());
+        }
+        if (response.responseId() == null || response.selectedOffer() == null
+                || response.selectedOffer().offerId() == null) {
+            return FareConfirmConnector.Confirmation.failed("Fare-confirm answer without response id or selected offer");
+        }
+        List<FlightOffer> mapped = mapOffers(response.asSearchResponse(), account, supplier, market, query, context);
+        if (mapped.isEmpty()) {
+            return FareConfirmConnector.Confirmation.failed("Confirmed offer cannot be mapped or has no exchange rate");
+        }
+        FlightOffer confirmed = mapped.getFirst();
+        String confirmedOfferId = response.selectedOffer().offerId();
+        SupplierOfferState state = new SupplierOfferState(NAME, supplier.serviceSupplier(), market,
+                offer.responseId(), confirmedOfferId, confirmed.state().journeyIds());
+        confirmed = new FlightOffer(confirmed.supplierName(), confirmed.supplierType(), confirmed.credentialId(),
+                confirmed.refundableInfo(), confirmed.journeys(), confirmed.paxFares(), confirmed.price(),
+                confirmed.changeFee(), confirmed.cancelFee(), confirmed.multiCarrier(), confirmed.lcc(), state, null);
+        return new FareConfirmConnector.Confirmation(confirmed, response.responseId(), confirmedOfferId,
+                v2 ? response.selectedOffer().flags() : ConfirmedOfferFlags.NONE, null);
+    }
+
+    /** Legacy sent a null search response id when the offer had none (V2: also when it was empty). */
+    static Object fareConfirmRequest(boolean v2, String serviceSupplier, String market, SupplierOfferState offer) {
+        String searchResponseId = offer.responseId() == null || offer.responseId().isEmpty() ? null : offer.responseId();
+        return v2
+                ? new NdcSearchApi.FareConfirmV2Request(serviceSupplier, market, searchResponseId, searchResponseId,
+                offer.offerId())
+                : new NdcSearchApi.FareConfirmRequest(serviceSupplier, market, searchResponseId, offer.offerId());
+    }
+
+    /** {@code FARE_CONFIRM_AFTER_SEARCH_*} timeouts of the credential. */
+    private static NdcIntegrationClient.Endpoint fareConfirmEndpoint(String url, SupplierAccount account) {
+        return new NdcIntegrationClient.Endpoint(url, account.credential("X_API_KEY").orElse(""),
+                account.credential("CLIENT_ID").orElse(""), account.fareConfirmConnectTimeoutMs(),
+                account.fareConfirmReadTimeoutMs());
     }
 
     /** Legacy {@code SearchLimitUtil}: above the limit, the cheapest offers are kept. */

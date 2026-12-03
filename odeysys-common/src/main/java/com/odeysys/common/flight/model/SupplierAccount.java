@@ -11,6 +11,8 @@ import java.util.Optional;
  * @param searchLimit maximum offers kept from this credential (cheapest first), 0 = no limit
  * @param currency    the credential's currency code ({@code TT_TS_SUPPLIER_CREDENTIAL.CURRENCY_ID}), may be null
  * @param pccClassification {@code TT_TS_SUPPLIER_CREDENTIAL.PCC_CLASSIFICATION}: 1 search only, 2 both, else not for search
+ * @param fareConfirmConnectTimeoutMs {@code FARE_CONFIRM_AFTER_SEARCH_CONNECTION_TIMEOUT}, the default when the column is null or 0
+ * @param fareConfirmReadTimeoutMs    {@code FARE_CONFIRM_AFTER_SEARCH_READ_TIMEOUT}, the default when the column is null or 0
  */
 public record SupplierAccount(
         int supplierId,
@@ -23,10 +25,20 @@ public record SupplierAccount(
         int connectTimeoutMs,
         int readTimeoutMs,
         Map<String, String> credentials,
-        Integer pccClassification) {
+        Integer pccClassification,
+        int fareConfirmConnectTimeoutMs,
+        int fareConfirmReadTimeoutMs) {
 
     public SupplierAccount {
         credentials = Map.copyOf(credentials);
+    }
+
+    /** Fare confirmation with the search timeouts (tests). */
+    public SupplierAccount(int supplierId, String supplierName, Integer supplierType, int credentialId,
+                           String credentialName, String currency, int searchLimit, int connectTimeoutMs,
+                           int readTimeoutMs, Map<String, String> credentials, Integer pccClassification) {
+        this(supplierId, supplierName, supplierType, credentialId, credentialName, currency, searchLimit,
+                connectTimeoutMs, readTimeoutMs, credentials, pccClassification, connectTimeoutMs, readTimeoutMs);
     }
 
     /** Without a PCC classification (tests, upsell). */

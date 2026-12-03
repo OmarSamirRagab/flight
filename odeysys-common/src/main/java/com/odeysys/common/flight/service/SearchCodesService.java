@@ -55,12 +55,12 @@ public class SearchCodesService {
         try {
             deals = dealCodes(accounts, routes, travelDate, now);
         } catch (RuntimeException e) {
-            log.error("[SearchCodesService][codes] deal codes skipped", e);
+            log.warn("[SearchCodesService][codes] deal codes skipped: {}", rootMessage(e));
         }
         try {
             promos = promoCodes(accounts, routes, travelDate, now);
         } catch (RuntimeException e) {
-            log.error("[SearchCodesService][codes] promo codes skipped", e);
+            log.warn("[SearchCodesService][codes] promo codes skipped: {}", rootMessage(e));
         }
         Map<Integer, SearchCodes> codes = new HashMap<>();
         for (SupplierAccount account : accounts) {
@@ -190,5 +190,14 @@ public class SearchCodesService {
         Map<Integer, List<String>> result = new HashMap<>();
         grouped.forEach((id, set) -> result.put(id, List.copyOf(set)));
         return result;
+    }
+
+    /** One line instead of a stack trace: a missing table (legacy migration not applied) repeats on every search. */
+    private static String rootMessage(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root.getClass().getSimpleName() + ": " + root.getMessage();
     }
 }

@@ -47,7 +47,8 @@ public class SupplierAccountRepository {
     }
 
     private record PccRow(int credentialId, String credentialName, String currency, Integer searchLimit,
-                          String connectTimeout, String readTimeout, Integer pccClassification) {
+                          String connectTimeout, String readTimeout, Integer pccClassification,
+                          Integer fareConfirmConnectTimeout, Integer fareConfirmReadTimeout) {
     }
 
     /**
@@ -66,7 +67,9 @@ public class SupplierAccountRepository {
                         supplier.supplierType(), pcc.credentialId(), pcc.credentialName(), pcc.currency(),
                         pcc.searchLimit() == null ? 0 : pcc.searchLimit(),
                         timeout(pcc.connectTimeout(), defaultConnectTimeoutMs),
-                        timeout(pcc.readTimeout(), defaultReadTimeoutMs), credentials, pcc.pccClassification()));
+                        timeout(pcc.readTimeout(), defaultReadTimeoutMs), credentials, pcc.pccClassification(),
+                        timeout(pcc.fareConfirmConnectTimeout(), defaultConnectTimeoutMs),
+                        timeout(pcc.fareConfirmReadTimeout(), defaultReadTimeoutMs)));
             }
         }
         return accounts;
@@ -95,7 +98,8 @@ public class SupplierAccountRepository {
     private List<PccRow> findSearchPccs(int agencyGroupId, int supplierId) {
         return jdbc.sql("""
                         SELECT opm.CREDENTIAL_ID, scm.CREDENTIAL_NAME, cur.CURRENCY_CODE, scm.SEARCH_LIMIT,
-                               scm.CONNECTION_TIMEOUT, scm.READ_TIMEOUT, scm.PCC_CLASSIFICATION
+                               scm.CONNECTION_TIMEOUT, scm.READ_TIMEOUT, scm.PCC_CLASSIFICATION,
+                               scm.FARE_CONFIRM_AFTER_SEARCH_CONNECTION_TIMEOUT, scm.FARE_CONFIRM_AFTER_SEARCH_READ_TIMEOUT
                         FROM TT_ORG_PCC_MAP opm
                         JOIN TT_ORGANIZATION om ON om.ORGANIZATION_ID = opm.ORGANIZATION_ID
                         JOIN TT_TS_SUPPLIER_CREDENTIAL scm ON scm.CREDENTIAL_ID = opm.CREDENTIAL_ID
@@ -105,7 +109,8 @@ public class SupplierAccountRepository {
                 .params(agencyGroupId, supplierId, SEARCH_PCC)
                 .query((rs, n) -> new PccRow(rs.getInt(1), rs.getString(2), rs.getString(3),
                         (Integer) rs.getObject(4), rs.getString(5), rs.getString(6),
-                        rs.getObject(7) == null ? null : rs.getInt(7)))
+                        rs.getObject(7) == null ? null : rs.getInt(7),
+                        rs.getObject(8) == null ? null : rs.getInt(8), rs.getObject(9) == null ? null : rs.getInt(9)))
                 .list();
     }
 
@@ -133,6 +138,11 @@ public class SupplierAccountRepository {
             return null;
         }
         return credentials;
+    }
+
+    /** Legacy turned a null fare-confirm timeout into "0" (no timeout); null and 0 now mean the default. */
+    private static int timeout(Integer value, int fallback) {
+        return value != null && value > 0 ? value : fallback;
     }
 
     private static int timeout(String value, int fallback) {

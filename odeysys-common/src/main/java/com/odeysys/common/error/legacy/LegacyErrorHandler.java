@@ -34,7 +34,7 @@ public class LegacyErrorHandler {
     public ResponseEntity<Map<String, Object>> handleErrorModel(LegacyErrorModelException exception) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("errorCode", exception.getStatus());
-        body.put("typeCode", null);
+        body.put("typeCode", exception.getTypeCode());
         body.put("message", exception.getMessage());
         body.put("technical", null);
         return ResponseEntity.status(exception.getStatus()).contentType(MediaType.APPLICATION_JSON).body(body);

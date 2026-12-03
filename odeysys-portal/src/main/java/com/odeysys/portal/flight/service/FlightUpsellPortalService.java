@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class FlightUpsellPortalService {
 
-    static final String MSG_NOT_AVAILABLE = "Sorry, the selected flight is no longer available for booking.";
+    public static final String MSG_NOT_AVAILABLE = "Sorry, the selected flight is no longer available for booking.";
 
     private final FlightUpsellService upsellService;
     private final SearchResponseMapper responseMapper;
