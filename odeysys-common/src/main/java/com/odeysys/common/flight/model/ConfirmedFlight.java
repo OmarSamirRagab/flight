@@ -16,6 +16,8 @@ import java.time.Instant;
  * @param fareConfirmResponseId supplier fare-confirm response id (booking sends it as {@code fareConfirmResponseId})
  * @param confirmedOfferId      supplier offer id after confirmation (booking sends it as {@code selectedOfferId})
  * @param upsell                the offer came from branded fares: the supplier was not called again
+ * @param currentOfferId        supplier offer id of the latest passenger step (add-pax), null until one ran
+ * @param currentResponseId     supplier response id of the latest passenger step (add-pax), null until one ran
  */
 public record ConfirmedFlight(
         int userId,
@@ -30,5 +32,30 @@ public record ConfirmedFlight(
         String confirmedOfferId,
         ConfirmedOfferFlags flags,
         boolean upsell,
-        Instant createdAt) {
+        Instant createdAt,
+        String currentOfferId,
+        String currentResponseId) {
+
+    /** A flight right after fare confirmation: no passenger step yet. */
+    public ConfirmedFlight(int userId, String agencyCode, TripType tripType, boolean fareMismatch, String bookingCycleId,
+                           BigDecimal agentMarkup, FlightSearchQuery query, FlightOffer offer,
+                           String fareConfirmResponseId, String confirmedOfferId, ConfirmedOfferFlags flags,
+                           boolean upsell, Instant createdAt) {
+        this(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query, offer,
+                fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, null, null);
+    }
+
+    /**
+     * The supplier response id the next passenger step continues from: the latest add-pax answer, else the
+     * fare-confirm response id (legacy {@code FlightOption.responseID}, which add-pax overwrote).
+     */
+    public String currentResponseIdOrConfirmed() {
+        return currentResponseId != null ? currentResponseId : fareConfirmResponseId;
+    }
+
+    /** The same flight with the offer identity of the latest passenger step; the confirmed ids are kept. */
+    public ConfirmedFlight withCurrentIdentity(String newOfferId, String newResponseId) {
+        return new ConfirmedFlight(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query,
+                offer, fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, newOfferId, newResponseId);
+    }
 }

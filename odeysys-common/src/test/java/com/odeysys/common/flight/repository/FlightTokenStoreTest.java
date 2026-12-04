@@ -103,4 +103,36 @@ class FlightTokenStoreTest {
         assertThat(store.delete("tok", "AGN1", 5)).isTrue();
         verify(redis).delete("flight:token:tok");
     }
+
+    @Test
+    void updateKeepsTheRemainingLifetimeAndOnlyForTheOwner() {
+        ConfirmedFlight flight = flight("AGN1", 5);
+        saved(flight);
+        when(redis.getExpire("flight:token:tok", java.util.concurrent.TimeUnit.MILLISECONDS)).thenReturn(65_000L);
+        when(values.setIfPresent(eq("flight:token:tok"), anyString(), eq(Duration.ofMillis(65_000L)))).thenReturn(true);
+
+        ConfirmedFlight updated = flight.withCurrentIdentity("OFF-P", "resp-P");
+        assertThat(store.update("tok", updated, "AGN1", 5)).isTrue();
+        ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
+        verify(values).setIfPresent(eq("flight:token:tok"), json.capture(), eq(Duration.ofMillis(65_000L)));
+        when(values.get("flight:token:tok")).thenReturn(json.getValue());
+        ConfirmedFlight read = store.find("tok", "AGN1", 5).orElseThrow();
+        assertThat(read.currentOfferId()).isEqualTo("OFF-P");
+        assertThat(read.currentResponseIdOrConfirmed()).isEqualTo("resp-P");
+        assertThat(read.confirmedOfferId()).isEqualTo(flight.confirmedOfferId());
+
+        assertThat(store.update("tok", updated, "AGN1", 6)).isFalse();
+        when(redis.getExpire("flight:token:tok", java.util.concurrent.TimeUnit.MILLISECONDS)).thenReturn(-2L);
+        assertThat(store.update("tok", updated, "AGN1", 5)).isFalse();
+    }
+
+    @Test
+    void aFlightStoredBeforeThePassengerStepReadsWithoutCurrentIds() {
+        ConfirmedFlight flight = flight("AGN1", 5);
+        String json = saved(flight).replace(",\"currentOfferId\":null,\"currentResponseId\":null", "");
+        when(values.get("flight:token:tok")).thenReturn(json);
+        ConfirmedFlight read = store.find("tok", "AGN1", 5).orElseThrow();
+        assertThat(read.currentOfferId()).isNull();
+        assertThat(read.currentResponseIdOrConfirmed()).isEqualTo(flight.fareConfirmResponseId());
+    }
 }

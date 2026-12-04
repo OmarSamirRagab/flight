@@ -10,6 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Fare-confirmed flights by flight token, one Redis key per token ({@code flight:token:<token>}) expiring with the
@@ -56,6 +57,24 @@ public class FlightTokenStore {
         }
         return flight.userId() == userId && agencyCode != null && agencyCode.equals(flight.agencyCode())
                 ? Optional.of(flight) : Optional.empty();
+    }
+
+    /**
+     * Replaces the stored flight of a token this agency and user own, keeping the time it has left (the token does not
+     * live longer because a passenger step ran). @return false when the token is unknown, expired or not theirs
+     */
+    public boolean update(String token, ConfirmedFlight flight, String agencyCode, int userId) {
+        if (find(token, agencyCode, userId).isEmpty()) {
+            return false;
+        }
+        String key = KEY_PREFIX + token;
+        Long remainingMs = redis.getExpire(key, TimeUnit.MILLISECONDS);
+        if (remainingMs == null || remainingMs <= 0) {
+            return false;
+        }
+        // SET XX PX: never re-creates a key that expired in between.
+        return Boolean.TRUE.equals(redis.opsForValue().setIfPresent(key, jsonMapper.writeValueAsString(flight),
+                Duration.ofMillis(remainingMs)));
     }
 
     /** Deletes the flight when it belongs to this agency and user; @return whether it was deleted */
