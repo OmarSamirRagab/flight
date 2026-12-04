@@ -58,4 +58,11 @@ public record ConfirmedFlight(
         return new ConfirmedFlight(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query,
                 offer, fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, newOfferId, newResponseId);
     }
+
+    /** The same flight with a re-priced offer (fare recheck); ids, markup and passenger-step identity are kept. */
+    public ConfirmedFlight withOffer(FlightOffer newOffer) {
+        return new ConfirmedFlight(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query,
+                newOffer, fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, currentOfferId,
+                currentResponseId);
+    }
 }

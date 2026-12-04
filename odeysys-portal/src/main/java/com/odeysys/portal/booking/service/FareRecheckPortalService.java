@@ -1,0 +1,75 @@
+package com.odeysys.portal.booking.service;
+
+import com.odeysys.common.flight.model.ConfirmedFlight;
+import com.odeysys.common.flight.model.FlightOffer;
+import com.odeysys.common.flight.model.TripType;
+import com.odeysys.common.flight.service.FareRecheckService;
+import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.FareRecheckRequest;
+import com.odeysys.portal.booking.dto.FareRecheckResponse;
+import com.odeysys.portal.flight.dto.Money;
+import com.odeysys.portal.flight.dto.OffersResponse;
+import com.odeysys.portal.flight.service.FlightSearchPortalService;
+import com.odeysys.portal.flight.service.SearchResponseMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * {@code POST /v2/booking/fare-recheck-book} and {@code fare-recheck-hold}: port of legacy
+ * {@code FareRecheckAppService.fareReCheckPaymentConfirmation}. The old price is the stored offer's before the recheck,
+ * the current price the re-priced offer's, both with the agent's on-the-fly markup and the selected extras, rounded
+ * like legacy {@code FlightPricesUtil.calculateTotalUpdatedPriceAsMoneyWithSSR}; the price status compares the rounded
+ * amounts. Selected extras (bundles, ancillaries, seats) are not ported yet, so they count 0: the prices the browser
+ * sends in {@code flightServiceQuote} are never used.
+ */
+@Service
+@RequiredArgsConstructor
+public class FareRecheckPortalService {
+
+    private final PassengerDetailsPortalService passengerDetails;
+    private final FareRecheckService recheckService;
+    private final SearchResponseMapper responseMapper;
+
+    public FareRecheckResponse recheck(PortalSessionUser user, String flightToken, FareRecheckRequest request,
+                                       FareRecheckService.Mode mode) {
+        ConfirmedFlight flight = passengerDetails.load(user, flightToken);
+        if (request == null || request.passengers() == null) {
+            throw AddPaxPortalService.passengersRequired();
+        }
+        // Validated as add-pax does (malformed dates are a 400); legacy did not store them here either.
+        AddPaxPortalService.toInputs(request.passengers());
+
+        FareRecheckService.Outcome outcome = recheckService.recheck(FlightSearchPortalService.searcher(user),
+                flightToken.trim(), flight, mode);
+        TripType tripType = flight.tripType();
+        BigDecimal agentMarkup = flight.agentMarkup() == null ? BigDecimal.ZERO : flight.agentMarkup();
+        Money oldPrice = price(outcome.before().offer(), agentMarkup, user, tripType);
+        Money currentPrice = price(outcome.after().offer(), agentMarkup, user, tripType);
+        int fareStatus = FareConfirmationPortalService.fareStatus(oldPrice.amount(), currentPrice.amount());
+        OffersResponse offers = fareStatus == FareConfirmationPortalService.FARE_EQUAL ? null
+                : responseMapper.mapOffers(Map.of(UUID.randomUUID().toString(), outcome.after().offer()), tripType,
+                user.getRoundUpStatus(), user.getActualDecimalCount(), agentMarkup);
+        return new FareRecheckResponse(oldPrice, currentPrice, fareStatus, offers, null);
+    }
+
+    private static Money price(FlightOffer offer, BigDecimal agentMarkup, PortalSessionUser user, TripType tripType) {
+        return priceWithExtras(FareConfirmationPortalService.total(offer, agentMarkup), 0, user.getAgencyCurrency(),
+                tripType, user.getRoundUpStatus(), user.getActualDecimalCount());
+    }
+
+    /**
+     * Legacy {@code calculateTotalUpdatedPriceAsMoneyWithSSR}: the fare rounded per trip type as if the agency did not
+     * round up (fare confirmation's rounding with {@code roundUpStatus} 1), plus the extras, then {@code ceilingPrice}
+     * with the agency's {@code roundUpStatus} (the same as fare confirmation's one-way rounding).
+     */
+    static Money priceWithExtras(double total, double extras, String currency, TripType tripType, int roundUpStatus,
+                                 int decimalCount) {
+        Money fare = FareConfirmationPortalService.price(total, currency, tripType, 1, decimalCount);
+        return FareConfirmationPortalService.price(fare.amount().doubleValue() + extras, currency, TripType.ONE_WAY,
+                roundUpStatus, decimalCount);
+    }
+}

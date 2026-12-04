@@ -5,6 +5,7 @@ import com.odeysys.common.flight.client.ShoppingConnector;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.ConfirmedOfferFlags;
 import com.odeysys.common.flight.model.FlightOffer;
+import com.odeysys.common.flight.model.FlightSearchQuery;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.repository.FlightTokenStore;
 import com.odeysys.common.flight.repository.OfferStore;
@@ -131,10 +132,8 @@ public class FareConfirmationService {
             throw new OfferNotAvailableException(String.valueOf(result.error()));
         }
 
-        List<FlightOffer> priced = pricer.price(List.of(result.offer()), new OfferPricer.Context(searcher.countryId(),
-                searcher.agencyGroupId(), String.valueOf(searcher.branchGroupId()), searcher.userId(),
-                searcher.bookingFrom(), searcher.decimalCount(), searcher.agencyCurrency(), stored.query(),
-                Map.of(account.credentialId(), account.credentialName()), LocalDate.now(clock)));
+        List<FlightOffer> priced = pricer.price(List.of(result.offer()),
+                pricingContext(searcher, stored.query(), account, LocalDate.now(clock)));
         if (priced.isEmpty()) {
             throw new OfferNotAvailableException("confirmed offer of " + account.supplierName() + " dropped by pricing");
         }
@@ -143,6 +142,15 @@ public class FareConfirmationService {
         boolean fareMismatch = selected.price().total().compareTo(confirmed.price().total()) != 0;
         return confirmedFlight(searcher, stored, markup, confirmed, fareMismatch, result.fareConfirmResponseId(),
                 result.confirmedOfferId(), result.flags());
+    }
+
+    /** The pricing context of the agent for one supplier account (also used by the fare recheck). */
+    static OfferPricer.Context pricingContext(FlightSearchService.Searcher searcher, FlightSearchQuery query,
+                                              SupplierAccount account, LocalDate today) {
+        return new OfferPricer.Context(searcher.countryId(), searcher.agencyGroupId(),
+                String.valueOf(searcher.branchGroupId()), searcher.userId(), searcher.bookingFrom(),
+                searcher.decimalCount(), searcher.agencyCurrency(), query,
+                Map.of(account.credentialId(), account.credentialName()), today);
     }
 
     /** The confirmed prices with the discount offer of the stored offer. */

@@ -33,12 +33,17 @@ public class AddPaxPortalService {
     public AddPaxResponse addPax(PortalSessionUser user, String flightToken, AddPaxRequest request) {
         ConfirmedFlight flight = passengerDetails.load(user, flightToken);
         if (request == null || request.passengers() == null) {
-            throw (BadRequestException) new BadRequestException(MSG_PASSENGERS_REQUIRED)
-                    .addDetails(List.of(ErrorDetail.of("passengers", "NotNull", MSG_PASSENGERS_REQUIRED)));
+            throw passengersRequired();
         }
         AddPaxService.Outcome outcome = addPaxService.addPassengers(FlightSearchPortalService.searcher(user),
                 flightToken.trim(), flight, toInputs(request.passengers()));
         return new AddPaxResponse(outcome.addPassengerDetailsOfferId(), outcome.responseId());
+    }
+
+    /** Legacy {@code @NotNull} on the passenger list: 400 {@code ApiError}. */
+    static BadRequestException passengersRequired() {
+        return (BadRequestException) new BadRequestException(MSG_PASSENGERS_REQUIRED)
+                .addDetails(List.of(ErrorDetail.of("passengers", "NotNull", MSG_PASSENGERS_REQUIRED)));
     }
 
     /** Dates are checked here; legacy Jackson refused a malformed date with 400. */
