@@ -44,8 +44,13 @@ final class VoidPassengerChecks {
     }
 
     static void voidable(RefundBooking booking, Collection<Integer> selected) {
+        active(booking, selected, NOT_VOIDABLE);
+    }
+
+    /** @param message with a placeholder for the passengers already cancelled, voided or refunded */
+    static void active(RefundBooking booking, Collection<Integer> selected, String message) {
         refuse(firstJourney(booking).stream().filter(VoidPassengerChecks::isClosed).map(Ticket::passengerNo).toList(),
-                selected::contains, NOT_VOIDABLE);
+                selected::contains, message);
     }
 
     /** No partial void online: every passenger still voidable must be selected. */

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Read-only view of the supplier credentials an agency searches flights with: port of legacy
@@ -73,6 +74,42 @@ public class SupplierAccountRepository {
             }
         }
         return accounts;
+    }
+
+    /**
+     * The credentials of one supplier assigned to an agency, for searching or for ticketing: what may still be done
+     * with a booking needs the credential it was made with.
+     */
+    public List<Integer> findAssignedCredentials(String organizationId, String supplierName) {
+        return jdbc.sql("""
+                        SELECT c.CREDENTIAL_ID FROM TT_TS_SUPPLIER_CREDENTIAL c
+                        JOIN TT_TS_SUPPLIER s ON s.SUPPLIER_ID = c.SUPPLIER_ID AND s.STATUS = 1 AND s.APPROVAL_STATUS = 1
+                        WHERE s.SUPPLIER_NAME = :supplier AND c.STATUS = 1
+                          AND (EXISTS (SELECT 1 FROM TT_ORG_PCC_MAP p
+                                       WHERE p.ORGANIZATION_ID = :org AND p.CREDENTIAL_ID = c.CREDENTIAL_ID)
+                            OR EXISTS (SELECT 1 FROM TT_ORG_TICKET_PCC_MAP t
+                                       WHERE t.ORGANIZATION_ID = :org AND t.CREDENTIAL_ID = c.CREDENTIAL_ID))
+                        ORDER BY c.CREDENTIAL_ID""")
+                .param("supplier", supplierName).param("org", organizationId)
+                .query(Integer.class).list();
+    }
+
+    /** One active credential with its decrypted fields, whoever it is assigned to; empty when it cannot be read. */
+    public Optional<SupplierAccount> findAccount(int credentialId) {
+        Map<String, String> credentials = loadCredentials(credentialId);
+        if (credentials == null || credentials.isEmpty()) {
+            return Optional.empty();
+        }
+        return jdbc.sql("""
+                        SELECT s.SUPPLIER_ID, s.SUPPLIER_NAME, s.SUPPLIER_TYPE, c.CREDENTIAL_NAME, c.CONNECTION_TIMEOUT,
+                               c.READ_TIMEOUT
+                        FROM TT_TS_SUPPLIER_CREDENTIAL c JOIN TT_TS_SUPPLIER s ON s.SUPPLIER_ID = c.SUPPLIER_ID
+                        WHERE c.CREDENTIAL_ID = ? AND c.STATUS = 1""")
+                .param(credentialId)
+                .query((rs, n) -> new SupplierAccount(rs.getInt(1), rs.getString(2), (Integer) rs.getObject(3),
+                        credentialId, rs.getString(4), null, 0, timeout(rs.getString(5), defaultConnectTimeoutMs),
+                        timeout(rs.getString(6), defaultReadTimeoutMs), credentials))
+                .optional();
     }
 
     private List<SupplierRow> findSuppliers(int agencyGroupId, int branchGroupId) {

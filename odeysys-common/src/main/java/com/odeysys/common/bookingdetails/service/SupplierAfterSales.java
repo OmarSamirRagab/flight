@@ -7,7 +7,7 @@ import java.util.Set;
  * {@code SupplierSettingEnum}, {@code SuppliersContainer} and the {@code ndcsuppliers/*.buildSupplierSettings()}
  * classes, whose flags legacy combines with OR.
  */
-final class SupplierAfterSales {
+public final class SupplierAfterSales {
 
     private static final Set<String> PARTIAL_REFUND = Set.of("Sabre",
             "AegeanNdc", "AegeanKSA", "AegeanUSA", "AegeanKWI",
@@ -56,7 +56,7 @@ final class SupplierAfterSales {
     private SupplierAfterSales() {
     }
 
-    static boolean partialRefund(String supplier) {
+    public static boolean partialRefund(String supplier) {
         return supplier != null && PARTIAL_REFUND.contains(supplier);
     }
 
