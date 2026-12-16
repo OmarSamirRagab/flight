@@ -1,0 +1,45 @@
+package com.odeysys.portal.booking.controller;
+
+import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.SearchPnrRequest;
+import com.odeysys.portal.booking.service.ImportPnrPortalService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Import PNR; same paths as legacy {@code BookingControllerV2.searchPnr}, {@code importPNRPricingAfterPayClick} and
+ * {@code payImport}. No PNR can be imported yet (see {@link ImportPnrPortalService}); registered only with
+ * {@code odeysys.portal.import-pnr.enabled=true}.
+ */
+@RestController
+@RequestMapping("/v2/booking")
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "odeysys.portal.import-pnr.enabled", havingValue = "true")
+public class ImportPnrController {
+
+    private final ImportPnrPortalService service;
+
+    @PostMapping("/search-pnr")
+    public Void searchPnr(@AuthenticationPrincipal PortalSessionUser user,
+                          @RequestBody(required = false) SearchPnrRequest request) {
+        return service.search(user, request);
+    }
+
+    @PostMapping("/import-pnr-pricing")
+    public Void pricing(@AuthenticationPrincipal PortalSessionUser user,
+                        @RequestHeader(value = "token", required = false) String token) {
+        return service.withToken(user, token);
+    }
+
+    @PostMapping("/pay-import-pnr")
+    public Void pay(@AuthenticationPrincipal PortalSessionUser user,
+                    @RequestHeader(value = "FlightToken", required = false) String token) {
+        return service.withToken(user, token);
+    }
+}
