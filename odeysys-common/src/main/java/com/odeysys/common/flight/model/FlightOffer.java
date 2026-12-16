@@ -91,8 +91,25 @@ public record FlightOffer(
     public record Baggage(PaxType paxType, String checkIn, String carryOn) {
     }
 
-    /** Amounts for all {@code count} passengers of the type, agency currency. */
-    public record PaxFare(PaxType type, int count, BigDecimal base, BigDecimal taxes) {
+    /**
+     * Amounts for all {@code count} passengers of the type, agency currency.
+     *
+     * @param taxBreakup the supplier taxes and fees of ONE passenger of the type, converted to the agency currency
+     *                   (legacy {@code FlightFare.paxAdtTaxBreakup} / {@code paxChdTaxBreakup} / {@code paxInfTaxBreakup},
+     *                   kept by the booking in {@code TT_TS_FB_TAX_FEE_BREAKUP_JSON}); empty when the supplier sent none
+     */
+    public record PaxFare(PaxType type, int count, BigDecimal base, BigDecimal taxes, List<TaxItem> taxBreakup) {
+        public PaxFare {
+            taxBreakup = taxBreakup == null ? List.of() : List.copyOf(taxBreakup);
+        }
+
+        public PaxFare(PaxType type, int count, BigDecimal base, BigDecimal taxes) {
+            this(type, count, base, taxes, List.of());
+        }
+    }
+
+    /** One supplier tax or fee line ({@code code} as sent, e.g. {@code YQ} or {@code CancelFee}), agency currency. */
+    public record TaxItem(String code, BigDecimal amount) {
     }
 
     /**

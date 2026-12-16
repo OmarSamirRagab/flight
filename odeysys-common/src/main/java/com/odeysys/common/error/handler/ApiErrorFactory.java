@@ -21,18 +21,18 @@ public class ApiErrorFactory {
         boolean serverError = status >= 500;
         return build(status, exception.getCode(), request,
                 serverError ? GENERIC_SERVER_MESSAGE : exception.getMessage(),
-                serverError ? null : exception.getDetails());
+                serverError ? null : exception.getDetails(), serverError ? null : exception.getData());
     }
 
     public ApiError of(ErrorCode code, String message, HttpServletRequest request, List<ErrorDetail> details) {
-        return build(code.httpStatus(), code, request, message, details);
+        return build(code.httpStatus(), code, request, message, details, null);
     }
 
     private ApiError build(int status, ErrorCode code, HttpServletRequest request, String message,
-                           List<ErrorDetail> details) {
+                           List<ErrorDetail> details, Object data) {
         return new ApiError(status, code.code(), message,
                 request != null ? request.getRequestURI() : null,
                 MDC.get(CorrelationIdFilter.MDC_KEY),
-                details);
+                details, data);
     }
 }

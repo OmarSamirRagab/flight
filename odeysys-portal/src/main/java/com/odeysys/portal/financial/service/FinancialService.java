@@ -4,20 +4,19 @@ import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.financial.dto.FinancialDetails;
 import com.odeysys.portal.financial.dto.PaymentMethod;
+import com.odeysys.portal.financial.model.PaymentMode;
 import com.odeysys.portal.financial.repository.FinancialRepository;
 import com.odeysys.portal.financial.repository.FinancialRepository.FinancialRow;
-import com.odeysys.portal.financial.repository.FinancialRepository.PaymentModeRow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -42,13 +41,9 @@ public class FinancialService {
     /** Payment methods by name (legacy {@code PaymentMethodEnum}); CREDIT AGRICOLE is matched by id 16. */
     private static final Set<String> BOOKING_METHODS = Set.of("Wallet", "BANQUE MISR", "CREDIT AGRICOLE", "Mobile Payment");
     private static final Set<String> TOP_UP_METHODS = Set.of("Cash", "Credit Card", "Fawry");
-    private static final int CREDIT_AGRICOLE_ID = 16;
 
     private final FinancialRepository repository;
-
-    /** Legacy message key {@code payment.surcharge}: the card surcharge shown for gateway payment methods. */
-    @Value("${odeysys.portal.payment.surcharge:0}")
-    private double gatewaySurcharge;
+    private final PaymentModePolicy paymentModes;
 
     /** {@code GET /v2/financial/financial-details}. */
     public FinancialDetails financialDetails(PortalSessionUser user) {
@@ -73,9 +68,10 @@ public class FinancialService {
             Double creditLimit = number(row.creditLimit());
             Double topUp = number(row.topUp());
             if (user.getUserType() == 3) {
+                // Blank = no limit; an explicit 0 leaves the agent nothing.
+                Double percent = agentCreditPercent(user.getUserId());
                 if (row.creditAgency() != null && row.creditAgency() == 1) {
-                    double percent = agentCreditPercent(user.getUserId());
-                    if (percent > 0) {
+                    if (percent != null && percent >= 0) {
                         wallet = wallet * percent / 100;
                         creditBalance = creditBalance * percent / 100;
                         topUp = topUp * percent / 100;
@@ -83,6 +79,9 @@ public class FinancialService {
                 } else {
                     creditLimit = null;
                     creditBalance = null;
+                    if (percent != null && percent >= 0) {
+                        topUp = topUp * percent / 100;
+                    }
                     wallet = topUp;
                 }
             }
@@ -120,38 +119,35 @@ public class FinancialService {
         }
     }
 
-    private double agentCreditPercent(int userId) {
+    private Double agentCreditPercent(int userId) {
         return repository.findAgentCreditLimit(userId)
                 .filter(v -> v != null && !v.isBlank())
                 .map(v -> {
                     try {
                         return Double.parseDouble(v.trim());
                     } catch (NumberFormatException e) {
-                        return 0d;
+                        return null;
                     }
-                }).orElse(0d);
+                }).orElse(null);
     }
 
     /** {@code GET /v2/financial/available-payment-methods}: the agency's enabled methods for booking or top-up. */
     public List<PaymentMethod> paymentMethods(PortalSessionUser user, boolean isTopUp) {
-        String organization = user.getAgencyCode() != null ? user.getAgencyCode() : user.getBranchCode();
-        List<PaymentModeRow> modes;
+        List<PaymentMode> modes;
+        Map<Integer, Double> percents;
         try {
-            modes = repository.findPaymentModes(organization);
+            modes = paymentModes.modes(user);
+            percents = paymentModes.chargePercents(user, modes);
         } catch (RuntimeException e) {
-            log.error("[FinancialService][paymentMethods] organization {}", organization, e);
+            log.error("[FinancialService][paymentMethods] agency {}", user.getAgencyCode(), e);
             throw new LegacyErrorModelException(404, PAYMENT_OPTIONS_FAILED);
         }
         Set<String> allowedNames = isTopUp ? TOP_UP_METHODS : BOOKING_METHODS;
         return modes.stream()
-                .filter(mode -> allowedNames.contains(mode.name()) || (!isTopUp && mode.id() == CREDIT_AGRICOLE_ID))
-                // Gateway methods without a gateway cannot be used.
-                .filter(mode -> !((mode.id() == 14 || mode.id() == CREDIT_AGRICOLE_ID) && mode.throughGateway() == 0))
-                // Agency setting: 1 booking, 2 top-up, 3 or empty both.
-                .filter(mode -> mode.usageScope() == null || mode.usageScope() == 3
-                        || mode.usageScope() == (isTopUp ? 2 : 1))
-                .sorted(Comparator.comparingInt(PaymentModeRow::id))
-                .map(mode -> new PaymentMethod(mode.id(), mode.name(), mode.throughGateway() == 1 ? gatewaySurcharge : 0.0))
+                .filter(mode -> (mode.name() != null && allowedNames.contains(mode.name()))
+                        || (!isTopUp && mode.id() == PaymentModePolicy.CREDIT_AGRICOLE))
+                .filter(mode -> mode.allowedFor(isTopUp) && mode.supports(user.getAgencyCurrency()))
+                .map(mode -> new PaymentMethod(mode.id(), mode.name(), percents.getOrDefault(mode.id(), 0.0)))
                 .toList();
     }
 

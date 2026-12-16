@@ -1,6 +1,7 @@
 package com.odeysys.portal.topup.service;
 
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.financial.service.PaymentModePolicy;
 import com.odeysys.portal.topup.model.StoredTopUp;
 import com.odeysys.portal.topup.model.TopUp;
 import com.odeysys.portal.topup.repository.TopUpLedgerRepository;
@@ -37,6 +38,8 @@ public class TopUpLedger {
     static final int PAYMENT_FAILED = 6;
     static final int PAYMENT_AUTHORIZING = 8;
     static final int PAYMENT_CANCELLED = 10;
+    /** TT_TS_TRANSACTION.PG_PAYMENT_STATUS of a new bank payment; legacy never moves it on for a top-up. */
+    static final int BANK_STATUS_INITIAL = 1;
 
     private static final String ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -50,11 +53,12 @@ public class TopUpLedger {
     /**
      * Creates the order, top-up, invoice and transaction rows of a new top-up.
      *
+     * @param chargePercent bank charge % that gave {@code surcharge}, kept on the transaction; null when none applies
      * @param paymentMode   1 = cash, otherwise the payment gateway id (14, 16) or 0 (Fawry, as legacy)
      * @param documentPath  stored receipt of a cash top-up, or null
      */
-    public TopUp start(PortalSessionUser user, double amount, double surcharge, int paymentMode, String receiptNo,
-                       String remarks, String documentPath, String jsessionId) {
+    public TopUp start(PortalSessionUser user, double amount, double surcharge, Double chargePercent, int paymentMode,
+                       String receiptNo, String remarks, String documentPath, String jsessionId) {
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         String currency = user.getAgencyCurrency();
         String orderId = (user.getAgencyCode() + first3(user.getAgencyName()) + first3(user.getBranchName()) + "ORD"
@@ -73,7 +77,7 @@ public class TopUpLedger {
         boolean cash = paymentMode == 1;
         long transactionPk = repository.insertTransaction(orderId, transactionId, paymentMode, cash ? 0 : paymentMode,
                 ORDER_TYPE_TOP_UP, user.getUserId(), amount, cash ? 0 : amount + surcharge, surcharge,
-                amount + surcharge, currency, cash ? PAYMENT_SUCCESS : PAYMENT_INITIATED, jsessionId, now,
+                chargePercent, PaymentModePolicy.isBank(paymentMode) ? BANK_STATUS_INITIAL : null, amount + surcharge, currency, cash ? PAYMENT_SUCCESS : PAYMENT_INITIATED, jsessionId, now,
                 cash ? 1 : 0, repository.findBatchNumber(), documentPath);
         repository.insertTransactionDetails(transactionPk, tpRefNo, now, user.getUserId(), cash ? 1 : 0);
         return new TopUp(orderPk, orderId, topUpId, tpRefNo, transactionPk, transactionId, amount, surcharge, currency);

@@ -84,10 +84,7 @@ public class PassengerDetailsService {
                 agent.agentId(), agent.branchId());
         LocalDateTime now = LocalDateTime.now(clock);
 
-        // Legacy evaluated the airline rules only when the earlier conditions held.
-        boolean bookAndHold = supplier.bookAndHold()
-                && moreThan1DayBeforeDeparture(first.operatingCarrier(), vendor, first.departure(), now)
-                && actionRules.allowed(BookingActionRules.Action.HOLD, facts, ruleAgent, now.toLocalDate());
+        boolean bookAndHold = bookAndHoldAllowed(supplier, vendor, first, facts, ruleAgent, now);
         boolean directBook = actionRules.allowed(BookingActionRules.Action.BOOK, facts, ruleAgent, now.toLocalDate())
                 && agent.paymentMethodsAvailable();
         boolean ndcIntegration = settings.isNdcIntegration(vendor);
@@ -112,6 +109,32 @@ public class PassengerDetailsService {
                 phone[0],
                 phone[1],
                 SupplierValidations.of(vendor));
+    }
+
+    /**
+     * Whether the agent may hold this flight, computed exactly as the passenger page shows the hold button: the hold
+     * booking checks it again on the server (legacy only hid the button).
+     */
+    public boolean bookAndHoldAllowed(ConfirmedFlight flight, Agent agent) {
+        FlightOffer offer = flight.offer();
+        String vendor = offer.supplierName();
+        Map<String, AirportCountry> countries = repository.airportCountries(airports(flight.query()));
+        FlightOffer.Segment first = offer.journeys().getFirst().segments().getFirst();
+        BookingActionRules.Facts facts = new BookingActionRules.Facts(flight.tripType(),
+                offer.journeys().getFirst().platingCarrier(), offer.lcc(), vendor, legCountries(flight.query(),
+                countries), first.departure().toLocalDate());
+        BookingActionRules.Agent ruleAgent = new BookingActionRules.Agent(agent.agencyCode(), agent.branchCode(),
+                agent.agentId(), agent.branchId());
+        return bookAndHoldAllowed(settings.of(vendor), vendor, first, facts, ruleAgent, LocalDateTime.now(clock));
+    }
+
+    /** Legacy evaluated the airline rules only when the earlier conditions held. */
+    private boolean bookAndHoldAllowed(SupplierSettings supplier, String vendor, FlightOffer.Segment first,
+                                       BookingActionRules.Facts facts, BookingActionRules.Agent ruleAgent,
+                                       LocalDateTime now) {
+        return supplier.bookAndHold()
+                && moreThan1DayBeforeDeparture(first.operatingCarrier(), vendor, first.departure(), now)
+                && actionRules.allowed(BookingActionRules.Action.HOLD, facts, ruleAgent, now.toLocalDate());
     }
 
     /**

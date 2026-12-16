@@ -23,6 +23,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- Swagger UI + OpenAPI document; off unless SWAGGER_ENABLED=true (see application.yml) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
         <!-- Excel downloads (.xls, HSSF), same format as legacy. -->
         <dependency>
             <groupId>org.apache.poi</groupId>

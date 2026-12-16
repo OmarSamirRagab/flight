@@ -44,4 +44,9 @@ public abstract class AppException extends RuntimeException {
     public List<ErrorDetail> getDetails() {
         return List.copyOf(details);
     }
+
+    /** Extra values for the error body's {@code data} (never sent on a 5xx); null for most errors. */
+    public Object getData() {
+        return null;
+    }
 }

@@ -42,6 +42,10 @@ public class SecurityConfig {
             "/update-fawry-payment-status",
             "/actuator/health/**",
             "/error",
+            // Swagger UI and the OpenAPI document; they exist only when SWAGGER_ENABLED=true (404 otherwise).
+            "/swagger-ui.html",
+            "/swagger-ui/**",
+            "/v3/api-docs/**",
     };
 
     /**

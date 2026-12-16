@@ -68,8 +68,8 @@ odeysys:
       upload-dir: ${FILES_UPLOAD_DIR}   # legacy uplift.temp.dir.path
       store-path: ${FILES_STORE_PATH:/fstore/uploads/}   # legacy tt.uploadfile.path
     payment:
-      # Card top-up surcharge in percent of the amount (legacy payment surcharge setting). Worked out on the server.
-      surcharge: ${PAYMENT_SURCHARGE_PERCENT:0}
+      # Bank charge % when neither the agency, its branch nor the bank sets one (legacy payment.surcharge).
+      surcharge: ${PAYMENT_SURCHARGE_PERCENT:2}
   payment:
     # Mastercard gateway accounts (legacy b2b.banquemisr.* / b2b.creditagricole.*). Optional currency-specific
     # account: banque-misr-EGP. URLs: order-url uses {orderId}; capture-url uses {orderId} and {transactionId}.
@@ -124,6 +124,19 @@ management:
     health:
       probes:
         enabled: true
+
+# Swagger UI (/odeysysportal/swagger-ui.html) and the OpenAPI document (/odeysysportal/v3/api-docs).
+# Off by default so production does not publish the API map; turn on with SWAGGER_ENABLED=true (test/UAT, local).
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+    operations-sorter: alpha
+    tags-sorter: alpha
+    # The session cookie is sent with "Try it out" after logging in through /v2/auth/loginAction in the same browser.
+    with-credentials: true
+  default-produces-media-type: application/json
 
 logging:
   pattern:

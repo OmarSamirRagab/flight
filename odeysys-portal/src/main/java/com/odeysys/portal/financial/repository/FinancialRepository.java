@@ -23,9 +23,6 @@ public class FinancialRepository {
                                BigDecimal threshold, Integer creditAgency) {
     }
 
-    public record PaymentModeRow(int id, String name, int throughGateway, Integer usageScope) {
-    }
-
     /** The organization's {@code TT_ORG_FIN_DETAIL} row; null when none. */
     public FinancialRow findFinancialRow(String organization) {
         return jdbc.sql("""
@@ -53,18 +50,5 @@ public class FinancialRepository {
     public Optional<String> findAgentCreditLimit(int userId) {
         return jdbc.sql("SELECT CREDIT_LIMIT FROM TT_TS_AGENT_STAFF WHERE USER_ID = ?").param(userId)
                 .query(String.class).list().stream().findFirst();
-    }
-
-    /** The organization's active payment modes with its usage scope. */
-    public List<PaymentModeRow> findPaymentModes(String organization) {
-        return jdbc.sql("""
-                        SELECT ttpm.PAYMENT_MODE_ID, ttpm.PAYMENT_MODE_NAME, ttpm.THROUGH_PG, topo.USAGE_SCOPE
-                        FROM TT_TS_PAYMENT_MODE ttpm
-                        JOIN TT_ORG_PAYMENT_OPTION topo ON topo.PAYMENT_OPTION = ttpm.PAYMENT_MODE_ID
-                        WHERE topo.ORGANIZATION_ID = ? AND ttpm.STATUS = 1""")
-                .param(organization)
-                .query((rs, i) -> new PaymentModeRow(rs.getInt(1), rs.getString(2), rs.getInt(3),
-                        (Integer) rs.getObject(4, Integer.class)))
-                .list();
     }
 }

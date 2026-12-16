@@ -88,7 +88,8 @@ final class NdcOfferMapper {
             BigDecimal factor = BigDecimal.valueOf(count).multiply(ctx.rate());
             paxFares.add(new PaxFare(type, count,
                     breakdown == null ? BigDecimal.ZERO : amount(breakdown.paxBaseAmount()).multiply(factor),
-                    breakdown == null ? BigDecimal.ZERO : amount(breakdown.paxTotalTaxAmount()).multiply(factor)));
+                    breakdown == null ? BigDecimal.ZERO : amount(breakdown.paxTotalTaxAmount()).multiply(factor),
+                    taxBreakup(breakdown, ctx.rate())));
         }
 
         NdcSearchApi.PaxBreakdown adult = breakdown(offer, PaxType.ADT);
@@ -295,6 +296,23 @@ final class NdcOfferMapper {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * Legacy {@code OffersMapper.taxTypeToFlightTaxBreakup}: every {@code taxesAndFees} line of the passenger type, the
+     * amount converted with the rate but not multiplied by the passenger count, as legacy did.
+     */
+    static List<FlightOffer.TaxItem> taxBreakup(NdcSearchApi.PaxBreakdown breakdown, BigDecimal rate) {
+        if (breakdown == null || breakdown.taxesAndFees() == null) {
+            return List.of();
+        }
+        List<FlightOffer.TaxItem> items = new ArrayList<>();
+        for (NdcSearchApi.Tax tax : breakdown.taxesAndFees()) {
+            if (tax != null) {
+                items.add(new FlightOffer.TaxItem(tax.code(), convert(tax.amount(), rate)));
+            }
+        }
+        return items;
     }
 
     private static BigDecimal amount(NdcSearchApi.Money money) {

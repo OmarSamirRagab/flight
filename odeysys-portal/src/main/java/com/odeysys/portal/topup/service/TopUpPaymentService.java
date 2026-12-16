@@ -7,6 +7,7 @@ import com.odeysys.common.config.WebProperties;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.PortalProperties;
 import com.odeysys.portal.file.service.AttachmentStore;
+import com.odeysys.portal.financial.service.PaymentModePolicy;
 import com.odeysys.portal.topup.client.FawryClient;
 import com.odeysys.portal.topup.client.MpgsClient;
 import com.odeysys.portal.topup.client.PaymentGatewayProperties;
@@ -23,7 +24,6 @@ import com.odeysys.portal.topup.repository.TopUpPaymentRepository;
 import com.odeysys.portal.topup.repository.TopUpPaymentRepository.FawryPayment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
@@ -49,8 +49,8 @@ import java.util.UUID;
  * Agricole (16), and Fawry. Port of legacy {@code PaymentAppServiceImpl} / {@code TopupService} /
  * {@code TopUpServiceOnline} with these fixes:
  * <ul>
- *   <li>the card surcharge is computed here from configuration (legacy took the percentage from the browser, so a
- *       negative value made a 1,000 top-up cost 10);</li>
+ *   <li>the bank charge is the agency's, branch's or bank's current percentage ({@link PaymentModePolicy}); the one
+ *       the browser sends is only compared with it, and a different one refuses the payment;</li>
  *   <li>a card payment is confirmed only for the transaction named in the request, of the caller's agency, with the
  *       gateway's proof compared in constant time, and only once (an atomic status change); legacy validated one
  *       transaction and then completed the one stored in the session;</li>
@@ -64,9 +64,8 @@ import java.util.UUID;
 public class TopUpPaymentService {
 
     static final int CASH = 1;
-    public static final int BANQUE_MISR = 14;
-    public static final int CREDIT_AGRICOLE = 16;
-    static final String MODE_NOT_ENABLED = "This payment method is not enabled for top-up.";
+    public static final int BANQUE_MISR = PaymentModePolicy.BANQUE_MISR;
+    public static final int CREDIT_AGRICOLE = PaymentModePolicy.CREDIT_AGRICOLE;
     public static final String NOT_COMPLETED = "The bank payment was not completed.";
     static final String NOT_STARTED = "The bank payment could not be started. Please try again later.";
     static final String INVALID_AMOUNT = "Please enter a valid amount.";
@@ -82,10 +81,7 @@ public class TopUpPaymentService {
     private final SystemSettingService settings;
     private final PortalProperties portalProperties;
     private final WebProperties webProperties;
-
-    /** Legacy {@code payment.surcharge}: card surcharge percentage for gateways 14 and 16. */
-    @Value("${odeysys.portal.payment.surcharge:0}")
-    private double surchargePercent;
+    private final PaymentModePolicy paymentModes;
 
     private static final List<String> PAYMENT_TYPE_NAMES = List.of("BANK_TRANSFER", "BANK_DEPOSIT", "CASH_DEPOSIT",
             "DISCOUNT", "REFUND", "COMPENSATION", "QR_CODE_DEPOSIT");
@@ -94,11 +90,11 @@ public class TopUpPaymentService {
 
     @Transactional
     public PaymentResult cash(PortalSessionUser user, CashRequest request, String jsessionId) {
-        requireModeEnabled(user, CASH);
+        paymentModes.requireAllowed(user, CASH, true);
         double amount = validAmount(request.amount());
         String documentPath = request.fileId() == null || request.fileId().isBlank() ? null
                 : attachments.store(request.fileId(), "TopUp", user.getAgencyCode());
-        TopUp topUp = ledger.start(user, amount, 0, CASH, request.receiptNo(), request.remarks(), documentPath, jsessionId);
+        TopUp topUp = ledger.start(user, amount, 0, null, CASH, request.receiptNo(), request.remarks(), documentPath, jsessionId);
         String paymentType = request.paymentType() == null || request.paymentType() < 0
                 || request.paymentType() >= PAYMENT_TYPE_NAMES.size() ? "null" : PAYMENT_TYPE_NAMES.get(request.paymentType());
         ledger.finish(user, topUp, true, CASH, request.receiptNo(), paymentType, 0);
@@ -110,15 +106,16 @@ public class TopUpPaymentService {
 
     @Transactional
     public GatewaySession startCard(PortalSessionUser user, int gateway, CardRequest request, String jsessionId) {
-        requireModeEnabled(user, gateway);
+        paymentModes.requireAllowed(user, gateway, true);
         double amount = validAmount(request.amount());
-        // The surcharge is the configured percentage; the browser's value is ignored.
-        double surcharge = round2(amount * surchargePercent / 100);
+        // surChargeAmount is the percentage the page showed, not an amount.
+        double percent = paymentModes.chargePercent(user, gateway, request.surChargeAmount());
+        double surcharge = round2(amount * percent / 100);
         String currency = user.getAgencyCurrency();
         PaymentGatewayProperties.MpgsAccount account = mpgs.account(accountKey(gateway), currency)
                 .orElseThrow(() -> LegacyApiException.badRequest(NOT_STARTED));
 
-        TopUp topUp = ledger.start(user, amount, surcharge, gateway, null, null, null, jsessionId);
+        TopUp topUp = ledger.start(user, amount, surcharge, percent, gateway, null, null, null, jsessionId);
         boolean hosted = gateway == CREDIT_AGRICOLE;
         String returnUrl = null;
         String cancelUrl = null;
@@ -187,7 +184,7 @@ public class TopUpPaymentService {
     @Transactional
     public FawryResult startFawry(PortalSessionUser user, FawryRequest request, String jsessionId) {
         double amount = validAmount(request.amount());
-        TopUp topUp = ledger.start(user, amount, 0, 0, null, request.remarks(), null, jsessionId);
+        TopUp topUp = ledger.start(user, amount, 0, null, 0, null, request.remarks(), null, jsessionId);
         String merchantRef = uuidBase64();
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         Number onlinePaymentKey = repository.insertFawryOnlinePayment(merchantRef, user.getUserId(), user.getAgencyCode(),
@@ -242,14 +239,6 @@ public class TopUpPaymentService {
     }
 
     // ---------------------------------------------------------------- helpers
-
-    /** Legacy assertPaymentModeAllowed: a mode the agency limited to bookings cannot be used for top-up. */
-    private void requireModeEnabled(PortalSessionUser user, int paymentMode) {
-        Integer bookingOnly = repository.countBookingOnlyOptions(user.getAgencyCode(), paymentMode);
-        if (bookingOnly != null && bookingOnly > 0) {
-            throw LegacyApiException.badRequest(MODE_NOT_ENABLED);
-        }
-    }
 
     private static double validAmount(Double amount) {
         if (amount == null || amount.isNaN() || amount.isInfinite() || amount <= 0) {

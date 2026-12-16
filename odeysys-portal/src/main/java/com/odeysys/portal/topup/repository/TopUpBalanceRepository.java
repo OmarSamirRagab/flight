@@ -23,9 +23,6 @@ public class TopUpBalanceRepository {
                          double threshold) {
     }
 
-    public record PaymentModeRow(int id, String name, int throughGateway, Integer scope) {
-    }
-
     /** One of the last top-ups with the raw legacy mode / verified / finance status columns. */
     public record LatestTopUpRow(String id, BigDecimal amount, String date, String paymentMode, String verified,
                                  int financeStatus) {
@@ -63,17 +60,6 @@ public class TopUpBalanceRepository {
                         WHERE tp.APPROVAL_STATUS = 'P' AND""" + (ownOnly ? " tp.AGENT_ID = ?" : " tp.AGENCY_ID = ?"))
                 .param(owner)
                 .query(Double.class).optional().orElse(null);
-    }
-
-    /** Active payment modes of the agency with their usage scope, by mode id. */
-    public List<PaymentModeRow> findPaymentModes(String agencyCode) {
-        return jdbc.sql("""
-                        SELECT pm.PAYMENT_MODE_ID, pm.PAYMENT_MODE_NAME, pm.THROUGH_PG, po.USAGE_SCOPE
-                        FROM TT_ORG_PAYMENT_OPTION po JOIN TT_TS_PAYMENT_MODE pm ON pm.PAYMENT_MODE_ID = po.PAYMENT_OPTION
-                        WHERE po.ORGANIZATION_ID = ? AND pm.STATUS = 1 ORDER BY pm.PAYMENT_MODE_ID""")
-                .param(agencyCode)
-                .query((rs, i) -> new PaymentModeRow(rs.getInt(1), rs.getString(2), rs.getInt(3), (Integer) rs.getObject(4, Integer.class)))
-                .list();
     }
 
     /** Payment gateway mappings of the agency for a payment mode. */

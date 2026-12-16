@@ -80,7 +80,7 @@ public class TopUpLedgerRepository {
     /** Returns the generated transaction ID. */
     public long insertTransaction(String orderId, String transactionId, int paymentMode, int gatewayId, int productType,
                                   Integer userId, double bookingAmount, double pgPaymentAmount, double serviceCharge,
-                                  double totalAmount, String currency, int paymentStatus, String jsessionId,
+                                  Double serviceChargePercent, Integer bankStatus, double totalAmount, String currency, int paymentStatus, String jsessionId,
                                   Timestamp now, int fopCustomer, int batchNumber, String documentPath) {
         KeyHolder transactionKey = new GeneratedKeyHolder();
         jdbc.sql("""
@@ -91,13 +91,14 @@ public class TopUpLedgerRepository {
                              SETTELEMENT_ID, TRANS_TOKEN, DOC_REFERENCE_NO, TRANSACTION_REMARK, JSESSION_ID, BOOKER_ID,
                              CREATED_BY, LAST_UPDATED_BY, CREATION_TIME, LAST_MOD_TIME, FOP_SUPPLIER, FOP_CUSTOMER,
                              BATCH_NUMBER, CROSSSELLING_DISCOUNT, STATUS, RECONCILE_WITH_PG, SETTLEMENT_TYPE,
-                             REQUEST_ORIGIN, WALLET_PAYMENT_TYPE, FOP_SUPPLIER2, CUSTOMER_AMOUNT, DOCUMENT_PATH)
+                             REQUEST_ORIGIN, WALLET_PAYMENT_TYPE, FOP_SUPPLIER2, CUSTOMER_AMOUNT, DOCUMENT_PATH,
+                             PG_SERVICE_CHARGE_PERCENT, PG_PAYMENT_STATUS)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, '', '', '', '', '', '', ?, ?, ?, ?, ?, ?, 1, ?, ?,
-                                0, 0, 0, 0, 0, 0, 0, 0, ?)""")
+                                0, 0, 0, 0, 0, 0, 0, 0, ?, ?, ?)""")
                 .params(orderId, transactionId, paymentMode, gatewayId, productType, userId,
                         bookingAmount, pgPaymentAmount, serviceCharge, totalAmount, currency,
                         paymentStatus, jsessionId, userId, userId,
-                        userId, now, now, fopCustomer, batchNumber, documentPath)
+                        userId, now, now, fopCustomer, batchNumber, documentPath, serviceChargePercent, bankStatus)
                 .update(transactionKey, "ID");
         return key(transactionKey);
     }

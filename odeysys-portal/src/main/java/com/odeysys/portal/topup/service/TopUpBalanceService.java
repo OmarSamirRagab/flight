@@ -1,6 +1,8 @@
 package com.odeysys.portal.topup.service;
 
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.financial.model.PaymentMode;
+import com.odeysys.portal.financial.service.PaymentModePolicy;
 import com.odeysys.portal.topup.dto.LatestTransaction;
 import com.odeysys.portal.topup.dto.PaymentMethod;
 import com.odeysys.portal.topup.dto.PaymentType;
@@ -9,9 +11,7 @@ import com.odeysys.portal.topup.dto.WalletConfig;
 import com.odeysys.portal.topup.dto.WalletDetails;
 import com.odeysys.portal.topup.repository.TopUpBalanceRepository;
 import com.odeysys.portal.topup.repository.TopUpBalanceRepository.FinRow;
-import com.odeysys.portal.topup.repository.TopUpBalanceRepository.PaymentModeRow;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -19,7 +19,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * {@code GET /v2/topUp}: wallet figures, limits, the agency's top-up payment methods and the user's last five
@@ -29,9 +29,6 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class TopUpBalanceService {
-
-    /** Card gateways that charge the surcharge (Banque Misr, Crédit Agricole). */
-    static final Set<Integer> SURCHARGED_GATEWAYS = Set.of(14, 16);
 
     /** How a cash top-up was paid (legacy {@code com.tt.nc.enums.PaymentType} without OnFlyMarkup_Refund). */
     static final List<PaymentType> PAYMENT_TYPES = List.of(
@@ -44,10 +41,7 @@ public class TopUpBalanceService {
             new PaymentType(6, "qRCodeDeposit"));
 
     private final TopUpBalanceRepository repository;
-
-    /** Legacy message key {@code payment.surcharge}: card surcharge percentage. */
-    @Value("${odeysys.portal.payment.surcharge:0}")
-    private double surcharge;
+    private final PaymentModePolicy paymentModes;
 
     /** {@code GET /v2/topUp/payment-methods}: how a cash top-up can be paid. */
     public List<PaymentType> paymentTypes() {
@@ -71,9 +65,10 @@ public class TopUpBalanceService {
         double wallet = fin.wallet();
         double topUp = fin.topUp();
         double creditBalance = fin.creditBalance();
-        double agentPercent = user.getUserType() == 3 ? agentCreditPercent(user.getUserId()) : 0;
-        if (agentPercent > 0) {
-            // The agent may use only a share of the agency's balances (legacy getCreditWallet).
+        Double agentPercent = user.getUserType() == 3 ? agentCreditPercent(user.getUserId()) : null;
+        boolean limitedAgent = agentPercent != null && agentPercent >= 0;
+        if (limitedAgent) {
+            // The agent may use only a share of the agency's balances (legacy getCreditWallet); 0% leaves nothing.
             wallet = wallet * agentPercent / 100;
             topUp = topUp * agentPercent / 100;
             creditBalance = creditBalance * agentPercent / 100;
@@ -89,9 +84,9 @@ public class TopUpBalanceService {
 
         WalletDetails walletDetails = new WalletDetails(round2(available), round2(topUp),
                 fin.creditTerms() == null ? 0 : fin.creditTerms(), round2(fin.outstanding()), round2(fin.creditLimit()),
-                round2(pendingDeposits(user, agentPercent > 0)));
+                round2(pendingDeposits(user, limitedAgent)));
         WalletConfig config = new WalletConfig(fin.topUpLimit(), reachedLimit, fin.reachPercentage(), reachedTerms,
-                fin.warningPrompt(), blocked, paymentMethods(user.getAgencyCode()), latestTransactions(user.getUserId()),
+                fin.warningPrompt(), blocked, paymentMethods(user), latestTransactions(user.getUserId()),
                 fin.creditAgency());
         return new TopUpDetails(walletDetails, config);
     }
@@ -104,30 +99,29 @@ public class TopUpBalanceService {
     }
 
     /**
-     * Payment methods for top-up (legacy {@code makePaymentTabs} + {@code filterForTopUp}): active modes of the
-     * agency not limited to bookings; cash only without a gateway; "Credit Card" only with a gateway mapping.
+     * Payment methods for top-up (legacy {@code makePaymentTabs} + {@code filterForTopUp}): active modes allowed for
+     * top-up that support the agency's currency. "Credit Card" needs a gateway mapping; the wallet cannot top itself
+     * up. The charge is the same % a bank top-up is started with.
      */
-    private List<PaymentMethod> paymentMethods(String agencyCode) {
-        List<PaymentModeRow> modes = repository.findPaymentModes(agencyCode);
+    private List<PaymentMethod> paymentMethods(PortalSessionUser user) {
+        List<PaymentMode> modes = paymentModes.modes(user);
+        Map<Integer, Double> percents = paymentModes.chargePercents(user, modes);
         List<PaymentMethod> methods = new ArrayList<>();
-        for (PaymentModeRow mode : modes) {
-            boolean bookingOnly = modes.stream().anyMatch(m -> m.id() == mode.id() && Integer.valueOf(1).equals(m.scope()));
+        for (PaymentMode mode : modes) {
+            boolean refused = modes.stream().anyMatch(m -> m.id() == mode.id() && !m.allowedFor(true));
             boolean alreadyAdded = methods.stream().anyMatch(m -> m.id() == mode.id());
-            if (bookingOnly || alreadyAdded || mode.name() == null || mode.name().isBlank()) {
+            if (refused || alreadyAdded || mode.name() == null || mode.name().isBlank()
+                    || "Wallet".equalsIgnoreCase(mode.name()) || !mode.supports(user.getAgencyCurrency())) {
                 continue;
             }
-            boolean include;
-            if (mode.throughGateway() == 0) {
-                include = "cash".equalsIgnoreCase(mode.name());
-            } else if ("Credit Card".equalsIgnoreCase(mode.name())) {
-                Integer mapped = repository.countGatewayMappings(agencyCode, mode.id());
-                include = mapped != null && mapped > 0;
-            } else {
-                include = true;
+            if ("Credit Card".equalsIgnoreCase(mode.name())) {
+                Integer mapped = mode.throughGateway()
+                        ? repository.countGatewayMappings(user.getAgencyCode(), mode.id()) : null;
+                if (mapped == null || mapped == 0) {
+                    continue;
+                }
             }
-            if (include) {
-                methods.add(new PaymentMethod(mode.id(), SURCHARGED_GATEWAYS.contains(mode.id()) ? surcharge : 0));
-            }
+            methods.add(new PaymentMethod(mode.id(), percents.getOrDefault(mode.id(), 0.0)));
         }
         return methods;
     }
@@ -167,16 +161,17 @@ public class TopUpBalanceService {
         return -1;
     }
 
-    private double agentCreditPercent(int userId) {
+    /** Null when blank, i.e. no limit. */
+    private Double agentCreditPercent(int userId) {
         return repository.findAgentCreditLimit(userId)
                 .filter(v -> v != null && !v.isBlank())
                 .map(v -> {
                     try {
                         return Double.parseDouble(v.trim());
                     } catch (NumberFormatException e) {
-                        return 0d;
+                        return null;
                     }
-                }).orElse(0d);
+                }).orElse(null);
     }
 
     private static double round2(double value) {

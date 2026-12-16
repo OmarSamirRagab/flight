@@ -6,6 +6,9 @@ import com.odeysys.common.settings.service.SystemSettingService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.PortalProperties;
 import com.odeysys.portal.file.service.AttachmentStore;
+import com.odeysys.common.error.exception.ConflictException;
+import com.odeysys.portal.financial.enums.PaymentErrorCode;
+import com.odeysys.portal.financial.service.PaymentModePolicy;
 import com.odeysys.portal.topup.client.FawryClient;
 import com.odeysys.portal.topup.client.MpgsClient;
 import com.odeysys.portal.topup.client.PaymentGatewayProperties;
@@ -15,13 +18,13 @@ import com.odeysys.portal.topup.model.TopUp;
 import com.odeysys.portal.topup.repository.TopUpPaymentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -42,6 +45,7 @@ class TopUpPaymentServiceTest {
     private final PaymentGatewayProperties.MpgsAccount account =
             new PaymentGatewayProperties.MpgsAccount("https://gw/session", "https://gw/order/{orderId}",
                     "https://gw/order/{orderId}/transaction/{transactionId}", "M1", "Shop", "u", "p", 1000);
+    private final PaymentModePolicy paymentModes = mock(PaymentModePolicy.class);
     private TopUpPaymentService service;
 
     private final PortalSessionUser user = PortalSessionUser.builder().userId(7).agencyCode("AG1")
@@ -53,22 +57,33 @@ class TopUpPaymentServiceTest {
         service = new TopUpPaymentService(ledger, mock(AttachmentStore.class), mpgs, mock(FawryClient.class),
                 mock(PaymentGatewayProperties.class), mock(MailService.class), repository, mock(SystemSettingService.class),
                 new PortalProperties("https://portal.example", "https://assets", null, null),
-                new WebProperties(List.of("https://portal.example"), "X-Correlation-Id"));
-        ReflectionTestUtils.setField(service, "surchargePercent", 2.5);
-        when(repository.countBookingOnlyOptions(anyString(), anyInt())).thenReturn(0);
+                new WebProperties(List.of("https://portal.example"), "X-Correlation-Id"), paymentModes);
         when(mpgs.account(anyString(), anyString())).thenReturn(Optional.of(account));
     }
 
     @Test
-    void surchargeComesFromConfigurationNotFromTheBrowser() {
-        when(ledger.start(any(), anyDouble(), anyDouble(), anyInt(), any(), any(), any(), any())).thenReturn(topUp);
+    void chargesTheCurrentPercentAndKeepsItOnTheTransaction() {
+        when(paymentModes.chargePercent(user, 14, 2.5)).thenReturn(2.5);
+        when(ledger.start(any(), anyDouble(), anyDouble(), any(), anyInt(), any(), any(), any(), any())).thenReturn(topUp);
         when(mpgs.createSession(any(), anyBoolean(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new MpgsClient.Session(true, "S1", "IND", "{}"));
 
         service.startCard(user, TopUpPaymentService.BANQUE_MISR,
-                new CardRequest("EGP", 1000.0, -99.0, null, null), "J");
+                new CardRequest("EGP", 1000.0, 2.5, null, null), "J");
 
-        verify(ledger).start(eq(user), eq(1000.0), eq(25.0), eq(14), any(), any(), any(), eq("J"));
+        verify(ledger).start(eq(user), eq(1000.0), eq(25.0), eq(2.5), eq(14), any(), any(), any(), eq("J"));
+    }
+
+    @Test
+    void aChangedBankChargeStartsNoPayment() {
+        when(paymentModes.chargePercent(user, 14, -99.0))
+                .thenThrow(new ConflictException(PaymentErrorCode.BANK_CHARGE_CHANGED, "changed"));
+
+        assertThatThrownBy(() -> service.startCard(user, TopUpPaymentService.BANQUE_MISR,
+                new CardRequest("EGP", 1000.0, -99.0, null, null), "J")).isInstanceOf(ConflictException.class);
+
+        verify(ledger, never()).start(any(), anyDouble(), anyDouble(), any(), anyInt(), any(), any(), any(), any());
+        verify(mpgs, never()).createSession(any(), anyBoolean(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

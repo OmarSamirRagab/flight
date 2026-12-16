@@ -75,14 +75,6 @@ public class TopUpPaymentRepository {
                 .params(now, id).update();
     }
 
-    /** Payment options of the agency for this mode limited to bookings (USAGE_SCOPE 1). */
-    public Integer countBookingOnlyOptions(String agencyCode, int paymentMode) {
-        return jdbc.sql("""
-                        SELECT COUNT(*) FROM TT_ORG_PAYMENT_OPTION WHERE ORGANIZATION_ID = ? AND PAYMENT_OPTION = ?
-                          AND USAGE_SCOPE = 1""")
-                .params(agencyCode, paymentMode).query(Integer.class).single();
-    }
-
     /** First contact e-mail of the agency; null when none. */
     public String findAgencyContactEmail(String agencyCode) {
         return jdbc.sql("SELECT EMAIL FROM TT_ORG_CONTACTS WHERE ORGANIZATION_ID = ? AND EMAIL IS NOT NULL LIMIT 1")

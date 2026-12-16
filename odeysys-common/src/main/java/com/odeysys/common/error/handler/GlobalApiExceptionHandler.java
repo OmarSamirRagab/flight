@@ -4,6 +4,7 @@ import com.odeysys.common.error.api.ApiError;
 import com.odeysys.common.error.api.CommonErrorCode;
 import com.odeysys.common.error.api.ErrorDetail;
 import com.odeysys.common.error.exception.AppException;
+import com.odeysys.common.error.exception.BookingFailedException;
 import com.odeysys.common.json.StrictIntegerDeserializer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -24,7 +25,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.databind.exc.MismatchedInputException;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Turns exceptions into {@link ApiError} JSON. Port of legacy {@code com.tt.core.error.handler.GlobalApiExceptionHandler}
@@ -48,6 +51,39 @@ public class GlobalApiExceptionHandler {
             log.error("[GlobalApiExceptionHandler][handleAppException] {}", request.getRequestURI(), exception);
         }
         return respond(errorFactory.from(exception, request));
+    }
+
+    /**
+     * A failed booking: the {@link ApiError} body plus {@code orderId} and {@code bookingRef} at the top level. The
+     * frontend (ndc-web-channel {@code err.error.orderId}) opens the order from the top-level ids, as the legacy
+     * {@code ErrorBookingResponse} {@code {message, orderId, bookingRef}} sent them; legacy master since CR-12 sends
+     * them in {@code data}, which is kept too, so both readers work.
+     */
+    @ExceptionHandler(BookingFailedException.class)
+    public ResponseEntity<Map<String, Object>> handleBookingFailed(BookingFailedException exception,
+                                                                   HttpServletRequest request) {
+        log.warn("[GlobalApiExceptionHandler][handleBookingFailed] {} order={} booking={}", exception.getMessage(),
+                exception.getData() == null ? null : exception.getData().orderId(),
+                exception.getData() == null ? null : exception.getData().bookingRef());
+        ApiError error = errorFactory.from(exception, request);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", error.status());
+        body.put("error", error.error());
+        body.put("message", error.message());
+        putIfNotNull(body, "path", error.path());
+        putIfNotNull(body, "traceId", error.traceId());
+        if (exception.getData() != null) {
+            putIfNotNull(body, "orderId", exception.getData().orderId());
+            putIfNotNull(body, "bookingRef", exception.getData().bookingRef());
+            body.put("data", exception.getData());
+        }
+        return ResponseEntity.status(error.status()).contentType(MediaType.APPLICATION_JSON).body(body);
+    }
+
+    private static void putIfNotNull(Map<String, Object> body, String key, Object value) {
+        if (value != null) {
+            body.put(key, value);
+        }
     }
 
     /** Also covers MethodArgumentNotValidException (a subclass since Spring 6). */
