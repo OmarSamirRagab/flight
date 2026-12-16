@@ -127,7 +127,7 @@ public class NdcBookConnector implements BookConnector {
         return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
     }
 
-    private TicketOutcome error(NdcIntegrationClient.NdcCallException e) {
+    TicketOutcome error(NdcIntegrationClient.NdcCallException e) {
         if (e.status() == 0) {
             return neverSent(e) ? TicketOutcome.failed("ERR", e.getMessage())
                     : TicketOutcome.unknown("TIMEOUT", e.getMessage());

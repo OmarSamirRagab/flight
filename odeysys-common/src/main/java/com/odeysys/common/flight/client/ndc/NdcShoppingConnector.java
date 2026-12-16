@@ -290,7 +290,7 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector,
                 .toList();
     }
 
-    private static String market(NdcSupplierCatalog.NdcSupplier supplier, SupplierAccount account) {
+    static String market(NdcSupplierCatalog.NdcSupplier supplier, SupplierAccount account) {
         if (GDS_SERVICES.contains(supplier.serviceSupplier())) {
             Optional<String> pccName = account.credential("PCC_NAME");
             if (pccName.isPresent() && MARKETS.contains(pccName.get())) {

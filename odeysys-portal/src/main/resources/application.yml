@@ -65,6 +65,9 @@ odeysys:
     # POST /v2/booking/book-and-pay and /v2/booking/bank/confirm: they charge money and issue tickets.
     booking-payment:
       enabled: ${BOOKING_PAYMENT_ENABLED:false}
+    # POST /v2/bookingDetails2/fare-confirm-for-pay-after-hold and /pay-after-hold: they charge money and issue tickets.
+    pay-after-hold:
+      enabled: ${PAY_AFTER_HOLD_ENABLED:false}
     # Public frontend URL; reset-password links point to <frontend-url>/auth/reset.
     frontend-url: ${PORTAL_FRONTEND_URL}
     # Where the e-mail templates load /static/images/* from (legacy: the portal WAR itself).

@@ -103,7 +103,7 @@ public class BookingPaymentPortalService {
                 agent.bookingRefPrefix(), sessionId, agent.instanceId());
     }
 
-    private static PaymentMode mode(BookAndPayRequest.PaymentChoice choice) {
+    static PaymentMode mode(BookAndPayRequest.PaymentChoice choice) {
         if (choice == null || choice.id() == null) {
             throw new BadRequestException(MSG_METHOD_REQUIRED);
         }
@@ -116,7 +116,7 @@ public class BookingPaymentPortalService {
     }
 
     /** Only the frontend's own origins: the bank must not be used to send a customer somewhere else. */
-    private boolean allowedRedirect(String url) {
+    boolean allowedRedirect(String url) {
         if (url == null || url.isBlank()) {
             return false;
         }
