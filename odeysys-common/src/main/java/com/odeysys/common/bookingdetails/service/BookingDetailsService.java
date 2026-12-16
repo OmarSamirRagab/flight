@@ -9,7 +9,9 @@ import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse.IssuedVouche
 import com.odeysys.common.bookingdetails.dto.ItineraryItem;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.Flight;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.Journey;
+import com.odeysys.common.bookingdetails.dto.ItineraryItem.AutoReissueHistory;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.Passenger;
+import com.odeysys.common.bookingdetails.dto.ItineraryItem.Refund;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.Segment;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.Warning;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.WarningType;
@@ -24,6 +26,9 @@ import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.Leg
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.PassengerRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.PaxSegmentRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.ProductRefRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.RefundDetailsRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.RefundRequestPassengerRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.RefundRequestRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.SegmentRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.TransactionRow;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
@@ -32,6 +37,7 @@ import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
@@ -52,9 +58,10 @@ import java.util.stream.Collectors;
  * .getBookingDetails(..)} with {@code isPortal} true.
  *
  * <p>Built so far: the order, its client, every flight booking with its journeys, flights and passengers, the hold
- * time-limit warning and the issued-voucher list. Not built yet, left at the value legacy gives a booking without them:
- * refunds and refund status, cancellation charges, auto-reissue history, the action buttons and the supplier
- * void/cancel/partial-refund flags, costing, notes, documents and the passengers' extras ({@code passengerInfos}).
+ * time-limit warning, the issued-voucher list, refunds, the passengers' refund status and cancellation charge, and the
+ * auto-reissue history ({@link BookingRefunds}). Not built yet, left at the value legacy gives a booking without them:
+ * the action buttons and the supplier void/cancel/partial-refund flags, costing, notes, documents and the passengers'
+ * extras ({@code passengerInfos}).
  */
 @Slf4j
 @Service
@@ -125,13 +132,44 @@ public class BookingDetailsService {
         for (FlightBookRow book : books) {
             Flight flight = flight(book, children, order.orElse(null), firstNote, transactions,
                     paymentStatusByTransaction, viewer, user);
-            itineraries.add(new ItineraryItem(List.of(), flight, List.of(),
-                    passengers(book, children), journeys(book, children), null));
+            List<Passenger> passengers = passengers(book, children);
+            RefundDetailsRow refundDetails = repository.refundDetails(book.bookingRefNo()).orElse(null);
+            List<RefundRequestRow> requests = repository.refundRequests(book.bookingRefNo());
+            Map<Integer, List<RefundRequestPassengerRow>> requestPassengers = repository
+                    .refundRequestPassengers(requests.stream().map(RefundRequestRow::autoRefundId).toList()).stream()
+                    .collect(Collectors.groupingBy(RefundRequestPassengerRow::autoRefundId));
+            List<Refund> refunds = BookingRefunds.refunds(refundDetails, requests, requestPassengers,
+                    BookingRefunds.passengerNames(passengers));
+            if (refundDetails != null && refundDetails.refundId() != null) {
+                passengers = BookingRefunds.withRecordedRefund(passengers,
+                        repository.cancellationsByRefundId(refundDetails.refundId()));
+            } else {
+                int countryId = repository.branchCountryId(book.branchId());
+                passengers = BookingRefunds.withCancellationRule(passengers,
+                        repository.cancellationRule(countryId).orElse(null));
+            }
+            passengers = new ArrayList<>(BookingRefunds.withRequestStatus(passengers,
+                    repository.refundRequestPassengerStatuses(book.bookingRefNo())));
+            itineraries.add(new ItineraryItem(autoReissueHistory(book.bookingRefNo()), flight, refunds,
+                    passengers, journeys(book, children), null));
             costing.add(CostingPayment.empty());
         }
         List<PassengerInfo> passengerInfos = List.of();
         return new BookingDetailsResponse(client, itineraries, costing,
                 settings.isActionEnabled(SHOW_BOOKING_UNDER_PROCESS), passengerInfos, agentOrder, docs);
+    }
+
+    /** Legacy {@code ReissueHistoryService.autoReissueHistoryFor}: a failed lookup is logged and shows no history. */
+    private List<AutoReissueHistory> autoReissueHistory(String bookingRef) {
+        if (bookingRef == null || bookingRef.isBlank()) {
+            return List.of();
+        }
+        try {
+            return BookingRefunds.autoReissueHistory(bookingRef, repository.autoReissueHistory(bookingRef));
+        } catch (DataAccessException e) {
+            log.error("[BookingDetailsService][autoReissueHistory] booking={} history not read", bookingRef, e);
+            return List.of();
+        }
     }
 
     // ---------------------------------------------------------------- order

@@ -137,7 +137,17 @@ public record ItineraryItem(
             boolean voidAllowed,
             boolean refundAllowed,
             boolean autoRefundAllowed,
-            boolean leadPassenger) {}
+            boolean leadPassenger) {
+
+        /** This passenger with the given refund status and cancellation charge. */
+        public Passenger withRefund(Integer newRefundStatus, Double newCancellationCharge) {
+            return new Passenger(title, firstName, lastName, age, travellerId, corporateId, assignedTo, emailId,
+                    nationality, mobileNo, ticketNo, passportExpiryDate, passportNo, bookingRefNo, middleName, dob,
+                    gender, phoneCode, lastUpdatedBy, passengerType, bookingStatus, passengerNo, identityType,
+                    newRefundStatus, newCancellationCharge, passengerPrice, voidAllowed, refundAllowed,
+                    autoRefundAllowed, leadPassenger);
+        }
+    }
 
     /**
      * Legacy {@code BookingDetailsJourneyDto}. {@code sector} is always derived from origin and destination, as the

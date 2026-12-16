@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -74,6 +75,34 @@ public class BookingDetailsRepository {
 
     /** {@code TT_TS_TRANSACTION}. */
     public record TransactionRow(String transactionId, int currentPaymentStatus) {}
+
+    /** {@code CANCELLATION_DETAILS}: one passenger of a recorded refund. */
+    public record CancellationRow(String refundId, int refundStatus, Double cancellationCharges, Double refundAmount,
+            Double totalRefundAmount, Timestamp creationTime, String creditNoteNo, Integer passengerNo) {}
+
+    /** The first {@code REFUND_DETAILS} row of a booking with its own cancellation rows. */
+    public record RefundDetailsRow(String refundId, List<CancellationRow> cancellations) {}
+
+    /** {@code AUTOMATIC_REFUND_REQUESTS}. */
+    public record RefundRequestRow(int autoRefundId, String refundId, Boolean partialRefund,
+            BigDecimal totalBookingAmount, BigDecimal totalCancellationAmount, BigDecimal totalRefundAmount,
+            Integer status, Timestamp creationTime, String approvalRemarks) {}
+
+    /** {@code AUTOMATIC_REFUND_REQUEST_PAX_DETAILS}. */
+    public record RefundRequestPassengerRow(int autoRefundId, Integer passengerNo, BigDecimal cancellationChargeAmount,
+            BigDecimal refundAmount) {}
+
+    /** A passenger of a refund request with the request's status. */
+    public record PassengerRequestStatus(Integer passengerNo, Integer status) {}
+
+    /** {@code TT_TS_RULES}: the flight cancellation-charge rule. */
+    public record CancellationRuleRow(Integer leviedBy, Double markupValue, Double markupValueChild,
+            Double markupValueInfant) {}
+
+    /** A row of procedure {@code GET_AUTO_REISSUE_BOOKING_HISTORY}. */
+    public record ReissueHistoryRow(Timestamp bookingDate, String origin, String destination, String bookingRef,
+            String orderId, Integer bookingStatus, Float amount, String firstName, String lastName,
+            String ticketNumber) {}
 
     private static final String BOOK_IDS = "ID IN (:ids)";
 
@@ -290,6 +319,128 @@ public class BookingDetailsRepository {
                     names.put(rs.getString(1), rs.getString(2));
                 });
         return names;
+    }
+
+    // ---------------------------------------------------------------- refunds (legacy MyBookingService)
+
+    private static final String CANCELLATION_COLUMNS = "REFUND_ID, REFUND_STATUS, CANCELLATION_CHARGES, REFUND_AMOUNT, "
+            + "TOTAL_REFUND_AMOUNT, CREATION_TIME, CREDIT_NOTE_NO, PASSENGER_NO";
+
+    private record RefundHead(int seqNo, String refundId) {}
+
+    /** Legacy {@code getRefundDetails}: the booking's first {@code REFUND_DETAILS} row and its cancellations. */
+    public Optional<RefundDetailsRow> refundDetails(String bookingRefNo) {
+        return jdbc.sql("SELECT SEQ_NO, REFUND_ID FROM REFUND_DETAILS WHERE BOOKING_REF_NO = ? ORDER BY SEQ_NO LIMIT 1")
+                .param(bookingRefNo)
+                .query((rs, i) -> new RefundHead(rs.getInt(1), rs.getString(2)))
+                .optional()
+                .map(head -> new RefundDetailsRow(head.refundId(), jdbc.sql("SELECT " + CANCELLATION_COLUMNS
+                                + " FROM CANCELLATION_DETAILS WHERE SEQ_NO = ? ORDER BY SEQ_NO, REFUND_ID, PASSENGER_NO")
+                        .param(head.seqNo())
+                        .query(BookingDetailsRepository::cancellation)
+                        .list()));
+    }
+
+    /** Legacy {@code FETCH_CANCELLATION_BY_REFUNDID}. */
+    public List<CancellationRow> cancellationsByRefundId(String refundId) {
+        return jdbc.sql("SELECT " + CANCELLATION_COLUMNS
+                        + " FROM CANCELLATION_DETAILS WHERE REFUND_ID = ? ORDER BY SEQ_NO, REFUND_ID, PASSENGER_NO")
+                .param(refundId)
+                .query(BookingDetailsRepository::cancellation)
+                .list();
+    }
+
+    /** Legacy {@code GET_AUTOMATIC_REFUND_REQUEST_BY_BOOKING_REF}: newest first. */
+    public List<RefundRequestRow> refundRequests(String bookingRefNo) {
+        return jdbc.sql("""
+                        SELECT AUTO_REFUND_ID, REFUND_ID, IS_PARTIAL_REFUND, TOTAL_BOOKING_AMOUNT,
+                               TOTAL_CANCELLATION_AMOUNT, TOTAL_REFUND_AMOUNT, STATUS, CREATION_TIME, APPROVAL_REMARKS
+                        FROM AUTOMATIC_REFUND_REQUESTS WHERE FB_BOOKING_REF_NO = ?
+                        ORDER BY CREATION_TIME DESC, AUTO_REFUND_ID DESC""")
+                .param(bookingRefNo)
+                .query((rs, i) -> {
+                    boolean partial = rs.getBoolean(3);
+                    Boolean partialRefund = rs.wasNull() ? null : partial;
+                    return new RefundRequestRow(rs.getInt(1), rs.getString(2), partialRefund, rs.getBigDecimal(4),
+                            rs.getBigDecimal(5), rs.getBigDecimal(6), nullableInt(rs, 7), rs.getTimestamp(8),
+                            rs.getString(9));
+                })
+                .list();
+    }
+
+    /** Legacy {@code GET_PASSENGER_REFUNDS_BY_REFUND_APPROVAL_ID} for several requests. */
+    public List<RefundRequestPassengerRow> refundRequestPassengers(Collection<Integer> autoRefundIds) {
+        if (autoRefundIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT PARENT_AUTO_REFUND_ID, PASSENGER_NO, CANCELLATION_CHARGE_AMOUNT, REFUND_AMOUNT
+                        FROM AUTOMATIC_REFUND_REQUEST_PAX_DETAILS WHERE PARENT_AUTO_REFUND_ID IN (:ids) ORDER BY ID""")
+                .param("ids", autoRefundIds)
+                .query((rs, i) -> new RefundRequestPassengerRow(rs.getInt(1), nullableInt(rs, 2), rs.getBigDecimal(3),
+                        rs.getBigDecimal(4)))
+                .list();
+    }
+
+    /** Legacy {@code GET_REFUND_REQUEST_PASSENGER_STATUSES_BY_BOOKING_REF}: newest request first. */
+    public List<PassengerRequestStatus> refundRequestPassengerStatuses(String bookingRefNo) {
+        return jdbc.sql("""
+                        SELECT P.PASSENGER_NO, R.STATUS FROM AUTOMATIC_REFUND_REQUEST_PAX_DETAILS P
+                        JOIN AUTOMATIC_REFUND_REQUESTS R ON R.AUTO_REFUND_ID = P.PARENT_AUTO_REFUND_ID
+                        WHERE R.FB_BOOKING_REF_NO = ? ORDER BY R.CREATION_TIME DESC, R.AUTO_REFUND_ID DESC, P.ID""")
+                .param(bookingRefNo)
+                .query((rs, i) -> new PassengerRequestStatus(nullableInt(rs, 1), nullableInt(rs, 2)))
+                .list();
+    }
+
+    /** Legacy {@code fetchCountryByBranchId}: the branch's {@code COUNTRY_ID}, 0 when missing or not a number. */
+    public int branchCountryId(String branchId) {
+        return jdbc.sql("SELECT COUNTRY_ID FROM TT_ORGANIZATION WHERE ORGANIZATION_ID = ? LIMIT 1")
+                .param(branchId)
+                .query((rs, i) -> rs.getString(1))
+                .optional()
+                .map(value -> {
+                    try {
+                        return Integer.parseInt(value.trim());
+                    } catch (NumberFormatException | NullPointerException e) {
+                        return 0;
+                    }
+                })
+                .orElse(0);
+    }
+
+    /** Legacy {@code FETCH_CANCELLATION_CHARGE_FOR_FLIGHT}: the first active rule of the country. */
+    public Optional<CancellationRuleRow> cancellationRule(int countryId) {
+        return jdbc.sql("""
+                        SELECT LEIVED_BY, MARKUP_VALUE, MARKUP_VALUE_CHILD, MARKUP_VALUE_INFANT FROM TT_TS_RULES
+                        WHERE RULE_TYPE = 3 AND RULE_SUB_TYPE = 0 AND STATUS = 1 AND APPROVAL_STATUS = 1
+                          AND DATE(NOW()) >= DATE(RULE_START_DATE) AND DATE(NOW()) <= DATE(RULE_END_DATE)
+                          AND FIND_IN_SET(?, COUNTRY) > 0
+                        ORDER BY RULES_UID LIMIT 1""")
+                .param(String.valueOf(countryId))
+                .query((rs, i) -> new CancellationRuleRow(nullableInt(rs, 1), nullableDouble(rs, 2),
+                        nullableDouble(rs, 3), nullableDouble(rs, 4)))
+                .optional();
+    }
+
+    /** Procedure {@code GET_AUTO_REISSUE_BOOKING_HISTORY}: the booking's auto-reissue chain, oldest first. */
+    public List<ReissueHistoryRow> autoReissueHistory(String bookingRefNo) {
+        return jdbc.sql("CALL GET_AUTO_REISSUE_BOOKING_HISTORY(?)")
+                .param(bookingRefNo)
+                .query((rs, i) -> {
+                    float amount = rs.getFloat("amount");
+                    Float total = rs.wasNull() ? null : amount;
+                    return new ReissueHistoryRow(rs.getTimestamp("bookingDate"), rs.getString("origin"),
+                            rs.getString("destination"), rs.getString("bookingRef"), rs.getString("orderId"),
+                            nullableInt(rs, rs.findColumn("bookingStatus")), total, rs.getString("firstName"),
+                            rs.getString("lastName"), rs.getString("ticketNumber"));
+                })
+                .list();
+    }
+
+    private static CancellationRow cancellation(ResultSet rs, int row) throws SQLException {
+        return new CancellationRow(rs.getString(1), rs.getInt(2), nullableDouble(rs, 3), nullableDouble(rs, 4),
+                nullableDouble(rs, 5), rs.getTimestamp(6), rs.getString(7), nullableInt(rs, 8));
     }
 
     private static Integer nullableInt(ResultSet rs, int column) throws SQLException {
