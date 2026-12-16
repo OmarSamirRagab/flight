@@ -270,7 +270,7 @@ public class TravellerRepository {
                                PASSPORT_NUMBER, PASSPORT_EXPIRY_DATE, PASSPORT_ISSUE_COUNTRY
                         FROM TT_TS_PAX
                         WHERE (CONCAT(FIRST_NAME, ' ', LAST_NAME) LIKE ? OR CONCAT(PHONE_CODE, PHONE) LIKE ? OR PHONE LIKE ?)
-                          AND COMPANY_ID IS NULL AND STATUS = 1 AND """ + agencyFilter + " AND BRANCH_ID = ?")
+                          AND COMPANY_ID IS NULL AND STATUS = 1 AND\s""" + agencyFilter + " AND BRANCH_ID = ?")
                 .params(params)
                 .query((rs, i) -> new PaxRow(rs.getInt(1), (Integer) rs.getObject(2, Integer.class),
                         rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
