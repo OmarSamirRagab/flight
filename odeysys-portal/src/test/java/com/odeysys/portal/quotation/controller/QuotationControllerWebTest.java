@@ -9,6 +9,8 @@ import com.odeysys.common.user.repository.UserRepository;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.SecurityConfig;
 import com.odeysys.portal.quotation.dto.QuotationPax;
+import com.odeysys.portal.quotation.dto.QuotePassenger;
+import com.odeysys.portal.quotation.service.QuotationPassengerService;
 import com.odeysys.portal.quotation.service.QuotationPaxService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,9 @@ class QuotationControllerWebTest {
 
     @MockitoBean
     private QuotationPaxService paxService;
+
+    @MockitoBean
+    private QuotationPassengerService passengerService;
 
     @MockitoBean
     private UserRepository userRepository;
@@ -100,5 +105,37 @@ class QuotationControllerWebTest {
                                 + "\"newUser\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("true"));
+    }
+
+    @Test
+    void quotePassengersInLegacyPassengerShape() throws Exception {
+        QuotePassenger.ServiceQuoteData data = QuotationPassengerServiceShape.empty();
+        when(passengerService.passengers(any(), eq("TOK"), eq("Q1"))).thenReturn(List.of(new QuotePassenger(1, 1, 0,
+                null, new QuotePassenger.Name("John", "Doe"), true, new java.util.Date(0), "j@x.com",
+                new QuotePassenger.Phone(100, "+20"), new QuotePassenger.Document(1, null, null), "EG", "5", null,
+                null, null, new QuotePassenger.ServiceQuote(data, "EGP"))));
+
+        mvc.perform(get("/v2/quotation/Q1").session(session).header("FlightToken", "TOK"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("[{\"sequence\":1,\"passengerType\":1,\"title\":0,\"assignedTo\":null,"
+                        + "\"name\":{\"firstName\":\"John\",\"lastName\":\"Doe\"},\"leadPassenger\":true,\"dob\":0,"
+                        + "\"email\":\"j@x.com\",\"phone\":{\"number\":100,\"code\":\"+20\"},"
+                        + "\"document\":{\"type\":1,\"id\":null,\"expirationDate\":null},\"nationality\":\"EG\","
+                        + "\"selectedPassengerId\":\"5\",\"ticketNumber\":null,\"frequentFlyer\":null,"
+                        + "\"passengerRefID\":null,\"flightServiceQuote\":{\"flightServiceQuote\":{"
+                        + "\"ancillaries\":{\"onwardRoutes\":[],\"returnRoutes\":[]},"
+                        + "\"baggage\":{\"onwardJourney\":{\"options\":[]},\"returnJourney\":{\"options\":[]}},"
+                        + "\"bundles\":{\"onwardJourney\":[],\"returnJourney\":[]},"
+                        + "\"onwardSelectedSeats\":null,\"returnSelectedSeats\":null},\"currency\":\"EGP\"}}]"));
+    }
+
+    private static final class QuotationPassengerServiceShape {
+        static QuotePassenger.ServiceQuoteData empty() {
+            return new QuotePassenger.ServiceQuoteData(
+                    new QuotePassenger.Ancillaries(List.of(), List.of()),
+                    new QuotePassenger.Baggage(new QuotePassenger.BaggageDirection(List.of()),
+                            new QuotePassenger.BaggageDirection(List.of())),
+                    new QuotePassenger.Bundles(List.of(), List.of()), null, null);
+        }
     }
 }
