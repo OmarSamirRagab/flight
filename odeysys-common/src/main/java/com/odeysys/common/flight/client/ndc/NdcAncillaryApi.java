@@ -3,6 +3,7 @@ package com.odeysys.common.flight.client.ndc;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,33 @@ final class NdcAncillaryApi {
     }
 
     record SelectedBundle(String journeyKey, String selectedBundleCode) {
+    }
+
+    /** Legacy v2 {@code AncillaryResponseDto}; "Availabilty" is the service's spelling. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record AncillaryResponse(@JsonProperty("isFareCheckRequired") boolean isFareCheckRequired, String offerId,
+                             String responseId, Map<String, NdcSearchApi.Journey> journeys,
+                             Map<String, NdcSearchApi.Segment> flightSegments,
+                             Map<String, PassengerAvailability> passengersAncillariesAvailabilty,
+                             Map<String, List<Ancillary>> segmentsAncillariesDetails,
+                             Map<String, List<Ancillary>> journeysAncillariesDetails) {
+    }
+
+    /** The service codes the passenger may buy, by segment id and by journey id. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record PassengerAvailability(String passengerTypeCode, Name name,
+                                 Map<String, List<String>> segmentAncillariesAvailability,
+                                 Map<String, List<String>> journeyAncillariesAvailability) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Name(String first, String middle, String last) {
+    }
+
+    /** @param ancillaryCategory {@code Baggage}, {@code Meal} or another service */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Ancillary(String name, String code, NdcSearchApi.Money price, String description, int availableCount,
+                     String ancillaryCategory) {
     }
 
     /** Legacy {@code RetrieveSeatMapResponseFromSupplier}; maps by segment id and passenger key. */

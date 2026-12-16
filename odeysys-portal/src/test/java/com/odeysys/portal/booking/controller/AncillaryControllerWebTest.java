@@ -6,6 +6,7 @@ import com.odeysys.common.flight.dto.SeatMapResponse;
 import com.odeysys.common.flight.dto.ServiceQuote;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
+import com.odeysys.common.flight.service.AncillaryQuoteService;
 import com.odeysys.common.flight.service.BundleService;
 import com.odeysys.common.flight.service.SeatMapService;
 import com.odeysys.common.flight.service.SelectedExtrasService;
@@ -61,6 +62,8 @@ class AncillaryControllerWebTest {
     private BundleService bundleService;
     @MockitoBean
     private SeatMapService seatMapService;
+    @MockitoBean
+    private AncillaryQuoteService ancillaryQuoteService;
     @MockitoBean
     private SelectedExtrasService selectedExtrasService;
     @MockitoBean
@@ -143,5 +146,39 @@ class AncillaryControllerWebTest {
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().json("{\"message\":\"Passenger List Cannot Be Null\"}"));
+    }
+
+    @Test
+    void ssrQuoteEchoesThePassengersWithoutInfants() throws Exception {
+        ConfirmedFlight flight = mock(ConfirmedFlight.class);
+        when(passengerDetails.load(any(), eq("TOK"))).thenReturn(flight);
+        ServiceQuote quote = new ServiceQuote(new ServiceQuote.Data(new ServiceQuote.Ancillaries(List.of(), List.of()),
+                new ServiceQuote.Baggage(new ServiceQuote.BaggageDirection(List.of()),
+                        new ServiceQuote.BaggageDirection(List.of())), null, null, null), "EGP");
+        when(ancillaryQuoteService.quote(any(), eq("TOK"), eq(flight), argThat(p -> p.size() == 2), any()))
+                .thenReturn(new AncillaryQuoteService.Quote("O", "R", List.of(
+                        new AncillaryQuoteService.PassengerQuote("T1", quote),
+                        new AncillaryQuoteService.PassengerQuote(null, quote))));
+        long dob = java.time.LocalDate.of(1990, 5, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+                .toEpochMilli();
+
+        mvc.perform(post("/v2/booking/ssr-quote").session(session).header("FlightToken", "TOK")
+                        .contentType("application/json").content("""
+                                {"passengers":[{"sequence":1,"passengerType":1,"title":0,"leadPassenger":true,
+                                 "name":{"firstName":"A","lastName":"B"},"dob":"1990-05-01","email":"a@b",
+                                 "phone":{"code":"20","number":"05123456789"},"nationality":"EG",
+                                 "document":{"type":1,"id":"P1","expirationDate":""}},
+                                 {"sequence":2,"passengerType":3,"assignedTo":1}]}"""))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"passengers\":[{\"sequence\":1,\"passengerType\":1,\"title\":0,"
+                        + "\"assignedTo\":null,\"name\":{\"firstName\":\"A\",\"lastName\":\"B\"},"
+                        + "\"leadPassenger\":true,\"dob\":" + dob + ",\"email\":\"a@b\",\"phone\":{\"number\":5123456789,"
+                        + "\"code\":\"20\"},\"document\":{\"type\":1,\"id\":\"P1\",\"expirationDate\":null},"
+                        + "\"nationality\":\"EG\",\"selectedPassengerId\":null,\"ticketNumber\":\"\","
+                        + "\"frequentFlyer\":null,\"passengerRefID\":\"T1\",\"flightServiceQuote\":"
+                        + "{\"flightServiceQuote\":{\"ancillaries\":{\"onwardRoutes\":[],\"returnRoutes\":[]},"
+                        + "\"baggage\":{\"onwardJourney\":{\"options\":[]},\"returnJourney\":{\"options\":[]}},"
+                        + "\"bundles\":null,\"onwardSelectedSeats\":null,\"returnSelectedSeats\":null},"
+                        + "\"currency\":\"EGP\"}}],\"offerId\":\"O\",\"responseId\":\"R\"}"));
     }
 }

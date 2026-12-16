@@ -2,6 +2,7 @@ package com.odeysys.common.flight.client;
 
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.SupplierOfferState;
+import com.odeysys.common.flight.model.TripType;
 
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,9 @@ public interface AncillaryConnector {
 
     /** Every segment of the trip. */
     Answer<SeatMap> seatMap(SupplierAccount account, Call call);
+
+    /** Baggage and meals per passenger. */
+    Answer<Ancillaries> ancillaries(SupplierAccount account, Call call, TripType tripType);
 
     /**
      * @param responseId     supplier response id of the latest step
@@ -59,6 +63,31 @@ public interface AncillaryConnector {
 
     /** One passenger, agency currency, not rounded (as legacy). */
     record BundlePrice(double total, double tax, double fee) {
+    }
+
+    /** @param fareCheckRequired the supplier wants the fare checked with the chosen extras before booking */
+    record Ancillaries(String offerId, String responseId, boolean fareCheckRequired,
+                       List<AncillaryPassenger> passengers) {
+    }
+
+    /** @param type {@code ADT}, {@code CHD} or {@code INF}; the return lists are filled on a round trip only */
+    record AncillaryPassenger(String passengerRefId, String type, String firstName, String middleName, String lastName,
+                              List<Bag> onwardBags, List<Bag> returnBags, List<MealOffer> onwardMeals,
+                              List<MealOffer> returnMeals) {
+    }
+
+    /**
+     * @param flightId     the supplier's segment id when {@code perSegment}, else its journey id
+     * @param amount       agency currency, two decimals; @param actualAmount supplier currency
+     */
+    record Bag(String flightId, boolean perSegment, String origin, String destination, String name, String code,
+               String description, String amount, double actualAmount, int available) {
+    }
+
+    /** @param flightId the supplier's segment id; @param journeyCode {@code origin/destination} of its journey */
+    record MealOffer(String flightId, String code, String name, String description, String amount, double actualAmount,
+                     int available, String origin, String destination, String departure, String arrival,
+                     String departureTerminal, String arrivalTerminal, String flightNumber, String journeyCode) {
     }
 
     /** @param passengers by the supplier's passenger key */

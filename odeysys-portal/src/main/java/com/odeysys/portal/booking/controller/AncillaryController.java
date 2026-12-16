@@ -4,6 +4,7 @@ import com.odeysys.common.flight.dto.SeatMapResponse;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.booking.dto.BundlesResponse;
 import com.odeysys.portal.booking.dto.ExtrasRequest;
+import com.odeysys.portal.booking.dto.SsrQuoteResponse;
 import com.odeysys.portal.booking.service.AncillaryPortalService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +28,14 @@ public class AncillaryController {
                                    @RequestHeader(value = FareConfirmationController.FLIGHT_TOKEN_HEADER,
                                            required = false) String flightToken) {
         return service.bundles(user, flightToken);
+    }
+
+    @PostMapping("/ssr-quote")
+    public SsrQuoteResponse ssrQuote(@AuthenticationPrincipal PortalSessionUser user,
+                                     @RequestHeader(value = FareConfirmationController.FLIGHT_TOKEN_HEADER,
+                                             required = false) String flightToken,
+                                     @RequestBody(required = false) ExtrasRequest request) {
+        return service.ssrQuote(user, flightToken, request);
     }
 
     @PostMapping("/seat-map")

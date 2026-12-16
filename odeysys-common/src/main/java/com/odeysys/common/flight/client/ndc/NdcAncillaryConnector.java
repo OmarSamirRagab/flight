@@ -3,6 +3,7 @@ package com.odeysys.common.flight.client.ndc;
 import com.odeysys.common.flight.client.AncillaryConnector;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.SupplierOfferState;
+import com.odeysys.common.flight.model.TripType;
 import com.odeysys.common.flight.service.ExchangeRateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,7 +23,7 @@ import java.util.stream.Collectors;
 
 /**
  * Extras through the NDC integration service: port of ttesb-tt {@code NDCGetBundlesOperation} (V1 and V2) and
- * {@code NDCGetSeatMapOperation} (V2 only). Legacy sent
+ * {@code NDCGetSeatMapOperation} and {@code NDCGetAncillariesOperation} (V2 only). Legacy sent
  * these calls without a timeout; the credential's fare-confirm timeouts are used.
  */
 @Slf4j
@@ -33,6 +34,8 @@ public class NdcAncillaryConnector implements AncillaryConnector {
     static final String BUNDLES_V1_PATH = "/api/bundles/GetOfferBundles";
     static final String BUNDLES_V2_PATH = "/api/V2/bundles/GetOfferBundles";
     static final String SEAT_MAP_PATH = "/api/v2/SeatMap/Seat";
+    static final String ANCILLARY_PATH = "/api/v2/Ancillary/GetAncillary";
+    static final String MSG_NO_ANCILLARIES = "Ancillaries are not supported for the selected flight.";
     static final String MSG_NO_SEAT_MAP = "The seat map is not supported for the selected flight.";
 
     private final NdcSupplierCatalog catalog;
@@ -61,12 +64,23 @@ public class NdcAncillaryConnector implements AncillaryConnector {
             return Answer.rejected(MSG_NO_SEAT_MAP);
         }
         return post(account, call, SEAT_MAP_PATH, extrasRequest(call), NdcAncillaryApi.SeatMapResponse.class,
-                response -> {
-                    Optional<String> currency = NdcSeatMapMapper.currency(response);
-                    double factor = currency.isEmpty() ? 1 : rate(account, call, currency.get())
-                            .orElseThrow(() -> new NoRateException(currency.get())).doubleValue();
-                    return NdcSeatMapMapper.map(response, factor);
-                });
+                response -> NdcSeatMapMapper.map(response, factor(account, call, NdcSeatMapMapper.currency(response))));
+    }
+
+    @Override
+    public Answer<Ancillaries> ancillaries(SupplierAccount account, Call call, TripType tripType) {
+        if (!NdcShoppingConnector.V2_SUPPLIERS.contains(account.supplierName())) {
+            return Answer.rejected(MSG_NO_ANCILLARIES);
+        }
+        return post(account, call, ANCILLARY_PATH, extrasRequest(call), NdcAncillaryApi.AncillaryResponse.class,
+                response -> NdcAncillaryMapper.map(response, tripType,
+                        factor(account, call, NdcAncillaryMapper.currency(response))));
+    }
+
+    /** 1 when nothing has a price. */
+    private double factor(SupplierAccount account, Call call, Optional<String> currency) {
+        return currency.isEmpty() ? 1 : rate(account, call, currency.get())
+                .orElseThrow(() -> new NoRateException(currency.get())).doubleValue();
     }
 
     private static NdcAncillaryApi.ExtrasRequest extrasRequest(Call call) {
@@ -75,7 +89,8 @@ public class NdcAncillaryConnector implements AncillaryConnector {
                 .map(b -> new NdcAncillaryApi.SelectedBundle(b.journeyId(), b.bundleCode())).toList());
     }
 
-    /** The supplier's prices cannot be shown in the agency currency (legacy then showed seats at a rate of 1). */
+    /** The supplier's prices cannot be shown in the agency currency (legacy then showed seats at a rate of 1
+     * and no baggage or meals). */
     static class NoRateException extends RuntimeException {
         NoRateException(String currency) {
             super("No exchange rate for " + currency);
