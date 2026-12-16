@@ -56,6 +56,9 @@ odeysys:
     # GET /v2/bookingDetails2/itinerary/{orderId}: off until compared with legacy on real orders.
     booking-details:
       enabled: ${BOOKING_DETAILS_ENABLED:false}
+    # POST /v2/quotation/send-quotation-mail sends e-mail: off (404) unless turned on.
+    quotation-mail:
+      enabled: ${QUOTATION_MAIL_ENABLED:false}
     # POST /v2/bookingDetails2/void-request: voids tickets at the supplier and credits the wallet.
     void-request:
       enabled: ${VOID_REQUEST_ENABLED:false}

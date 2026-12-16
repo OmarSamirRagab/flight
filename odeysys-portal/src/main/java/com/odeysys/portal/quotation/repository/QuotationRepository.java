@@ -127,6 +127,28 @@ public class QuotationRepository {
                 .optional();
     }
 
+    /**
+     * The branch's sender e-mail ({@code TT_ORGANIZATION.BRANCH_EMAIL}): empty when the organization does not exist,
+     * an empty inner value when it has no e-mail.
+     */
+    public Optional<Optional<String>> findBranchEmail(String organizationId) {
+        return jdbc.sql("SELECT BRANCH_EMAIL FROM TT_ORGANIZATION WHERE ORGANIZATION_ID = ?")
+                .param(organizationId)
+                .query((rs, i) -> Optional.ofNullable(rs.getString(1)))
+                .list().stream().findFirst();
+    }
+
+    /** Brand name of a brand id ({@code TT_ENUM_VALUES} type {@code BRAND_TYPE}), legacy {@code BRAND_NAME_FROM_BRANCH}. */
+    public Optional<String> findBrandName(String brandId) {
+        if (brandId == null) {
+            return Optional.empty();
+        }
+        return jdbc.sql("SELECT VALUE FROM TT_ENUM_VALUES WHERE TYPE_NAME = 'BRAND_TYPE' AND INT_CODE = ?")
+                .param(brandId)
+                .query((rs, i) -> Optional.ofNullable(rs.getString(1)))
+                .list().stream().findFirst().flatMap(name -> name);
+    }
+
     private static String escapeLike(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
