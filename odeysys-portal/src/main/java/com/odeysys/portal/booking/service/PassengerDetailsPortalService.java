@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -61,8 +62,11 @@ public class PassengerDetailsPortalService {
 
     /** {@code GET /v2/booking/fare-rule-check-pax}. */
     public FareRuleCheckResponse fareRules(PortalSessionUser user, String flightToken) {
-        ConfirmedFlight flight = load(user, flightToken);
-        return new FareRuleCheckResponse(fareRuleService.fareRules(flight)
+        return response(fareRuleService.fareRules(load(user, flightToken)));
+    }
+
+    static FareRuleCheckResponse response(Optional<List<SegmentFareRules>> rules) {
+        return new FareRuleCheckResponse(rules
                 .map(segments -> segments.stream().map(PassengerDetailsPortalService::segment).toList())
                 .orElse(null));
     }
@@ -106,7 +110,7 @@ public class PassengerDetailsPortalService {
     }
 
     /** Switch, session product and token checks shared by the passenger steps, then the owner-checked flight. */
-    ConfirmedFlight load(PortalSessionUser user, String flightToken) {
+    public ConfirmedFlight load(PortalSessionUser user, String flightToken) {
         if (!enabled) {
             throw new LegacyErrorModelException(503, FlightSearchPortalService.MSG_DISABLED);
         }

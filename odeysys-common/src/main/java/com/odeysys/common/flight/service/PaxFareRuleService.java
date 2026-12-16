@@ -3,6 +3,7 @@ package com.odeysys.common.flight.service;
 import com.odeysys.common.flight.client.ndc.NdcSupplierSettings;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.FlightOffer;
+import com.odeysys.common.flight.model.FlightSearchQuery;
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.SegmentFareRules;
 import com.odeysys.common.flight.model.TripType;
@@ -36,16 +37,25 @@ public class PaxFareRuleService {
      *         {@code segmentFareRuleMap:null} in both cases)
      */
     public Optional<List<SegmentFareRules>> fareRules(ConfirmedFlight flight) {
-        FlightOffer offer = flight.offer();
-        if (!settings.of(offer.supplierName()).fareAllowed() || offer.journeys().isEmpty()) {
+        return fareRules(flight.offer(), flight.query());
+    }
+
+    /** Whether full fare rules may be shown for the supplier (legacy {@code isFullFareAllowed}). */
+    public boolean fullFareRulesAllowed(String supplierName) {
+        return settings.of(supplierName).fareAllowed();
+    }
+
+    /** The same for a search offer (legacy {@code searchFareRuleCheck}). */
+    public Optional<List<SegmentFareRules>> fareRules(FlightOffer offer, FlightSearchQuery query) {
+        if (!fullFareRulesAllowed(offer.supplierName()) || offer.journeys().isEmpty()) {
             return Optional.empty();
         }
         // Legacy: one way and multi-city read the option's rules, a round trip the return option's. Every journey of
         // an NDC offer carries the same offer-level list (NdcOfferMapper), so the last journey is equivalent.
-        FlightOffer.Journey journey = flight.tripType() == TripType.ROUND_TRIP
+        FlightOffer.Journey journey = query.tripType() == TripType.ROUND_TRIP
                 ? offer.journeys().getLast() : offer.journeys().getFirst();
         List<String> rules = journey.fare() == null ? null : journey.fare().rulesAndPenalties();
-        return Optional.ofNullable(parse(rules, flight.query().count(PaxType.CHD), flight.query().count(PaxType.INF)));
+        return Optional.ofNullable(parse(rules, query.count(PaxType.CHD), query.count(PaxType.INF)));
     }
 
     /**
