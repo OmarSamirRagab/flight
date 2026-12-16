@@ -1,5 +1,7 @@
 package com.odeysys.common.bookingpayment.service;
 
+import org.springframework.beans.factory.ObjectProvider;
+
 import com.odeysys.common.bookingpayment.client.AgentMarkupRefunds;
 import com.odeysys.common.bookingpayment.client.BankGateway;
 import com.odeysys.common.bookingpayment.client.BankTicketing;
@@ -64,7 +66,8 @@ public class BookingPaymentEngine {
     private final BookingTransactionRepository transactions;
     private final BankGateway bank;
     private final PendingBankPaymentStore pendingStore;
-    private final List<BankTicketing> ticketings;
+    /** Read when a payment is confirmed: a flow's ticketing may itself use this engine. */
+    private final ObjectProvider<BankTicketing> ticketings;
     private final AgentMarkupRefunds markupRefunds;
 
     /** Legacy {@code synchronized (agencyCode.intern())}: one wallet booking at a time per agency on this server. */
@@ -268,7 +271,7 @@ public class BookingPaymentEngine {
             forget(payment);
             throw failed(MSG_ALREADY_HANDLED, booking);
         }
-        TicketOutcome outcome = issue(booking, () -> ticketings.stream()
+        TicketOutcome outcome = issue(booking, () -> ticketings.orderedStream()
                 .filter(t -> t.flow().equals(pending.flow())).findFirst()
                 .map(t -> t.issue(pending))
                 .orElseGet(() -> TicketOutcome.failed("ERR", "No ticketing for " + pending.flow())));

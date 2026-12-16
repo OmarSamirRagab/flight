@@ -5,7 +5,6 @@ import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.flight.repository.FlightLookupRepository.AirportName;
 import com.odeysys.portal.flight.service.FlightLookupService;
-import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -31,7 +30,6 @@ import java.util.Set;
  * the fare per passenger type, service charge and total, and the baggage of each leg.
  */
 @Component
-@RequiredArgsConstructor
 public class QuoteMailRenderer {
 
     static final String TEMPLATE = "mail/sendQuoteTemplate.html";
@@ -70,6 +68,16 @@ public class QuoteMailRenderer {
 
     private final FlightLookupService lookups;
     private final Clock clock;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public QuoteMailRenderer(FlightLookupService lookups) {
+        this(lookups, Clock.systemDefaultZone());
+    }
+
+    QuoteMailRenderer(FlightLookupService lookups, Clock clock) {
+        this.lookups = lookups;
+        this.clock = clock;
+    }
 
     /** One quoted offer with the agent's on-the-fly markup of that offer. */
     public record QuotedOffer(FlightOffer offer, BigDecimal agentMarkup) {

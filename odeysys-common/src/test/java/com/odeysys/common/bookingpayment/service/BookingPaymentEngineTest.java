@@ -75,7 +75,7 @@ class BookingPaymentEngineTest {
         when(writer.isOpen(any())).thenReturn(true);
         when(wallet.canPay(any(), any())).thenReturn(true);
         when(transactions.moveStatus(anyLong(), anyInt(), anyInt())).thenReturn(true);
-        engine = new BookingPaymentEngine(wallet, writer, transactions, bank, store, List.of(ticketing), refunds);
+        engine = new BookingPaymentEngine(wallet, writer, transactions, bank, store, ticketings(ticketing), refunds);
     }
 
     private static StartedPayment payment(PaymentMode mode, int openStatus) {
@@ -427,5 +427,13 @@ class BookingPaymentEngineTest {
         when(bank.capture(any())).thenReturn(settled(Result.DONE));
         doThrow(new IllegalStateException("db")).when(refunds).refund(any(), any(), any());
         assertThat(confirm().outcome().booked()).isTrue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static org.springframework.beans.factory.ObjectProvider<BankTicketing> ticketings(BankTicketing ticketing) {
+        org.springframework.beans.factory.ObjectProvider<BankTicketing> provider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.orderedStream()).thenAnswer(call -> java.util.stream.Stream.of(ticketing));
+        return provider;
     }
 }
