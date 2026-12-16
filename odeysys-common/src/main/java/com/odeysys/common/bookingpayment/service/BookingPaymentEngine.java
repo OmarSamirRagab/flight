@@ -243,7 +243,7 @@ public class BookingPaymentEngine {
                         TransactionStatus.FAILED);
                 recordNotAttempted(pending.payer(), payment,
                         TicketOutcome.failed("BANK", "The bank did not authorize the payment"));
-                pendingStore.delete(payment.transactionId());
+                forget(payment);
                 throw failed(MSG_ERROR, booking);
             }
             case WRONG_AMOUNT -> throw refuse(pending, "The bank authorized another amount", MSG_ERROR);
@@ -265,7 +265,7 @@ public class BookingPaymentEngine {
         }
         if (!open) {
             release(pending);
-            pendingStore.delete(payment.transactionId());
+            forget(payment);
             throw failed(MSG_ALREADY_HANDLED, booking);
         }
         TicketOutcome outcome = issue(booking, () -> ticketings.stream()
@@ -283,11 +283,20 @@ public class BookingPaymentEngine {
                         + "AUTHORIZED at the bank", booking.bookingRef(), payment.transactionId());
             }
         }
-        pendingStore.delete(payment.transactionId());
+        forget(payment);
         if (outcome.status() == TicketOutcome.Status.UNKNOWN) {
             throw failed(MSG_UNDER_PROCESS, booking);
         }
         return new BankConfirmation(booking.orderId(), booking.bookingRef(), outcome);
+    }
+
+    /** The payment is settled whatever Redis answers: a failure here must not turn a paid booking into an error. */
+    private void forget(StartedPayment payment) {
+        try {
+            pendingStore.delete(payment.transactionId());
+        } catch (RuntimeException e) {
+            log.warn("[BookingPaymentEngine][forget] {} stays in Redis until it expires", payment.transactionId(), e);
+        }
     }
 
     private BankGateway.Authorization verify(PendingBankPayment pending) {
@@ -303,7 +312,7 @@ public class BookingPaymentEngine {
     private BookingFailedException refuse(PendingBankPayment pending, String reason, String message) {
         recordNotAttempted(pending.payer(), pending.payment(), TicketOutcome.failed("BANK", reason));
         release(pending);
-        pendingStore.delete(pending.payment().transactionId());
+        forget(pending.payment());
         return failed(message, pending.payment().booking());
     }
 

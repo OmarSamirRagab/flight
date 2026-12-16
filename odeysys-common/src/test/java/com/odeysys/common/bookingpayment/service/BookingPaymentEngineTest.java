@@ -282,6 +282,18 @@ class BookingPaymentEngineTest {
     }
 
     @Test
+    void aRedisFailureAfterTheCaptureDoesNotFailAPaidBooking() {
+        stored(4);
+        when(bank.verify(any())).thenReturn(Authorization.AUTHORIZED);
+        when(ticketing.issue(any())).thenReturn(BOOKED);
+        when(bank.capture(any())).thenReturn(settled(Result.DONE));
+        doThrow(new IllegalStateException("redis")).when(store).delete(any());
+
+        assertThat(confirm().outcome().booked()).isTrue();
+        verify(transactions).moveStatus(300, 8, 5);
+    }
+
+    @Test
     void anUnknownBookingIsNeitherCapturedNorReleased() {
         stored(4);
         when(bank.verify(any())).thenReturn(Authorization.AUTHORIZED);
