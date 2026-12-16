@@ -56,6 +56,12 @@ odeysys:
     # GET /v2/bookingDetails2/itinerary/{orderId}: off until refunds, actions and costing are ported.
     booking-details:
       enabled: ${BOOKING_DETAILS_ENABLED:false}
+    # POST /v2/bookingDetails2/void-request: voids tickets at the supplier and credits the wallet.
+    void-request:
+      enabled: ${VOID_REQUEST_ENABLED:false}
+    # POST /v2/bookingDetails2/quote/ticket and cancel/refund: refunds at the supplier and credits the wallet.
+    online-refund:
+      enabled: ${ONLINE_REFUND_ENABLED:false}
     # Public frontend URL; reset-password links point to <frontend-url>/auth/reset.
     frontend-url: ${PORTAL_FRONTEND_URL}
     # Where the e-mail templates load /static/images/* from (legacy: the portal WAR itself).
