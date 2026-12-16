@@ -1,5 +1,6 @@
 package com.odeysys.portal.bookingdetails.controller;
 
+import com.odeysys.common.bookingdetails.dto.CancelAndRefundResponse;
 import com.odeysys.common.bookingdetails.dto.RefundQuoteResponse;
 import com.odeysys.common.bookingdetails.service.OnlineRefundService;
 import com.odeysys.common.json.StrictIntegerDeserializer;
@@ -51,6 +52,19 @@ public class OnlineRefundController {
             status = HttpStatus.INTERNAL_SERVER_ERROR;
         }
         return ResponseEntity.status(status).body(response);
+    }
+
+    /** Legacy {@code CancelAndRefundReq}; the transaction and PNR sent are not used, the booking's are. */
+    public record RefundRequest(@NotNull @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer flightID,
+                                @NotBlank String bookingRef, @NotBlank String refundToken, String transactionID,
+                                String pnr, @NotBlank String orderId,
+                                @NotEmpty List<@NotNull @Valid Passenger> passengers) {}
+
+    @PostMapping("/cancel/refund")
+    public CancelAndRefundResponse refund(@AuthenticationPrincipal PortalSessionUser user,
+                                          @Valid @RequestBody RefundRequest request) {
+        return refunds.refund(request.flightID(), request.bookingRef(), request.orderId(), request.refundToken(),
+                passengerNos(request.passengers()), VoidRequestController.agent(user));
     }
 
     static List<Integer> passengerNos(List<Passenger> passengers) {

@@ -98,6 +98,20 @@ class OnlineRefundControllerWebTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void refundAnswersInTheLegacyShape() throws Exception {
+        when(refunds.refund(eq(5), eq("R1"), eq("O1"), eq("tok"), eq(List.of(2)), any())).thenReturn(
+                new CancelAndRefundResponse(new RefundMoney(99.5, "AED"), 6, null, 200, true));
+        perform("/cancel/refund", "{\"flightID\":5,\"bookingRef\":\"R1\",\"refundToken\":\"tok\",\"transactionID\":"
+                + "\"T\",\"pnr\":\"P\",\"orderId\":\"O1\",\"isPartialRefund\":true,\"passengers\":"
+                + "[{\"passengerNo\":2,\"passengerType\":1,\"ticketNo\":\"1\"}]}")
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"amountProcessed\":{\"amount\":99.5,\"currency\":\"AED\"},"
+                        + "\"autoRefundStatus\":6,\"message\":null,\"status\":200,\"success\":true}"));
+        perform("/cancel/refund", "{\"flightID\":5,\"bookingRef\":\"R1\",\"orderId\":\"O1\",\"passengers\":"
+                + "[{\"passengerNo\":2}]}").andExpect(status().isBadRequest());
+    }
+
     private ResultActions perform(String path, String body) throws Exception {
         return mvc.perform(post("/v2/bookingDetails2" + path).session(session)
                 .contentType(MediaType.APPLICATION_JSON).content(body));
