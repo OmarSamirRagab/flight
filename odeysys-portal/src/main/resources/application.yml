@@ -53,6 +53,9 @@ odeysys:
   portal:
     # Legacy booking.ref.pref: prefix of top-up references and payment transaction ids.
     booking-ref-prefix: ${BOOKING_REF_PREFIX}
+    # GET /v2/bookingDetails2/itinerary/{orderId}: off until refunds, actions and costing are ported.
+    booking-details:
+      enabled: ${BOOKING_DETAILS_ENABLED:false}
     # Public frontend URL; reset-password links point to <frontend-url>/auth/reset.
     frontend-url: ${PORTAL_FRONTEND_URL}
     # Where the e-mail templates load /static/images/* from (legacy: the portal WAR itself).
