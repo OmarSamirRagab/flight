@@ -4,7 +4,7 @@ import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.AgentOrderRow;
-import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.BundleRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.NoteRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.CustomerRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.FlightBookRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.InvoiceRow;
@@ -13,6 +13,7 @@ import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.Pas
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.PaxSegmentRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.ProductRefRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.SegmentRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.SsrRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.TransactionRow;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.settings.service.SystemSettingService;
@@ -45,13 +46,15 @@ class BookingDetailsServiceTest {
     private final BookingDetailsRepository repository = mock(BookingDetailsRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final SystemSettingService settings = mock(SystemSettingService.class);
-    private final BookingDetailsService service = new BookingDetailsService(repository, users, settings);
+    private final BookingActionsService actionsService = mock(BookingActionsService.class);
+    private final BookingDetailsService service = new BookingDetailsService(repository, users, settings,
+            actionsService);
 
     @BeforeEach
     void defaults() {
         when(repository.segments(any())).thenReturn(List.of(
-                new SegmentRow(7, 1, "DXB", "CAI", TRAVEL, "Y", 1, "ABC123", null, "20KG"),
-                new SegmentRow(7, 2, "CAI", "DXB", TRAVEL, "Y", 1, "ABC123", null, "20KG")));
+                new SegmentRow(7, 1, "DXB", "CAI", TRAVEL, "Y", 1, "ABC123", null, "20KG", 3),
+                new SegmentRow(7, 2, "CAI", "DXB", TRAVEL, "Y", 1, "ABC123", null, "20KG", 3)));
         when(repository.legs(any())).thenReturn(List.of(
                 new LegRow(7, 1, 1, "DXB", "CAI", "2026-12-20", "2026-12-20", "9:30", "11:00", "MS", "911", null,
                         "2", "3h", 0, "Y", "MS", "Economy"),
@@ -64,7 +67,7 @@ class BookingDetailsServiceTest {
                 new PaxSegmentRow(7, 1, 1, null, 3, 500.5),
                 new PaxSegmentRow(7, 1, 2, "0771234567890", 2, 600.0)));
         when(repository.invoices(any())).thenReturn(List.of(new InvoiceRow(7, "INV-1", 12)));
-        when(repository.bundles(any())).thenReturn(List.of(new BundleRow(7, 1, "[Meal,Seat,20KG]")));
+        when(repository.ssrs(any())).thenReturn(List.of(bundle(7, "[Meal,Seat,20KG]")));
         when(repository.importCases(any())).thenReturn(Map.of());
         when(repository.countryNamesByCode(any())).thenReturn(Map.of("EG", "Egypt"));
         when(repository.orderTransactions(ORDER)).thenReturn(List.of(new TransactionRow("TX-2", 1)));
@@ -72,10 +75,12 @@ class BookingDetailsServiceTest {
         when(repository.organizationName("AGN1")).thenReturn(Optional.of("Best Travel"));
         when(repository.productRef(REF)).thenReturn(Optional.empty());
         when(repository.paymentStatusOfBooking(REF)).thenReturn(Optional.empty());
-        when(repository.firstNoteText(anyInt())).thenReturn(Optional.empty());
+        when(repository.notes(anyInt())).thenReturn(List.of());
         when(repository.customer(anyInt())).thenReturn(Optional.empty());
         when(users.findById(any())).thenReturn(Optional.empty());
         when(settings.getValue(any())).thenReturn(Optional.empty());
+        when(actionsService.actions(any(), anyInt(), any()))
+                .thenAnswer(call -> new BookingActionsService.Result(null, call.getArgument(2)));
     }
 
     @Test
@@ -123,6 +128,9 @@ class BookingDetailsServiceTest {
         assertThat(flight.bookingTypeValue()).isEqualTo(1);
         assertThat(flight.transactionId()).isEqualTo("TX-2");
         assertThat(flight.isContentEditable()).isZero();
+        assertThat(flight.ticketVoidAllowed()).isTrue(); // AJet
+        assertThat(flight.cancelBookAndHoldAllowed()).isTrue();
+        assertThat(flight.partialRefundAllowed()).isTrue();
         assertThat(flight.warnings()).singleElement()
                 .satisfies(w -> assertThat(w.title()).isEqualTo("Hold time limit: 20DEC 1200"));
 
@@ -168,7 +176,10 @@ class BookingDetailsServiceTest {
             assertThat(v.issuedOn()).isEqualTo("2026-12-16 19:04:12.0");
             assertThat(v.invoiceNo()).isEqualTo("INV-1");
         });
-        assertThat(response.costingPaymentList()).containsExactly(BookingDetailsResponse.CostingPayment.empty());
+        assertThat(response.costingPaymentList()).singleElement()
+                .satisfies(c -> assertThat(c.costingInfo().totalBookingAmt()).isEqualTo(1100.5));
+        assertThat(response.passengerInfos()).singleElement()
+                .satisfies(p -> assertThat(p.passengerInfoList()).hasSize(2));
         assertThat(response.clientInfo().identityType()).isNull();
     }
 
@@ -178,7 +189,8 @@ class BookingDetailsServiceTest {
         when(repository.agentOrder(ORDER)).thenReturn(Optional.of(order(0, 0)));
         when(repository.productRef(REF)).thenReturn(Optional.of(new ProductRefRow("TX-2", 1, 42, CREATED, 6)));
         when(repository.paymentStatusOfBooking(REF)).thenReturn(Optional.of(9));
-        when(repository.firstNoteText(anyInt())).thenReturn(Optional.of("Paid after hold"));
+        // the last modified note decides, and one never modified comes first
+        when(repository.notes(anyInt())).thenReturn(List.of(note(1, "", TRAVEL), note(2, "Paid after hold", null)));
         User mona = user(42, "Mona", User.TYPE_AGENT);
         when(users.findById(42)).thenReturn(Optional.of(mona));
 
@@ -240,23 +252,33 @@ class BookingDetailsServiceTest {
         assertThat(response.clientInfo()).isNull();
         assertThat(response.agentOrder()).isNull();
         assertThat(response.docsAndNotes()).isNull();
+        assertThat(response.costingPaymentList()).containsExactly(BookingDetailsResponse.CostingPayment.empty());
+        assertThat(response.passengerInfos()).hasSize(1);
         assertThat(response.itineraryDataList()).hasSize(1);
         assertThat(response.itineraryDataList().getFirst().flightBookingDetails().transactionId()).isEqualTo("TX-2");
     }
 
     @Test
     void helpersFollowLegacy() {
-        SegmentRow a = new SegmentRow(1, 1, "A", "B", TRAVEL, null, 0, null, null, null);
-        SegmentRow b = new SegmentRow(1, 2, "B", "C", TRAVEL, null, 0, null, null, null);
-        SegmentRow c = new SegmentRow(1, 3, "C", "D", TRAVEL, null, 0, null, null, null);
+        SegmentRow a = new SegmentRow(1, 1, "A", "B", TRAVEL, null, 0, null, null, null, 2);
+        SegmentRow b = new SegmentRow(1, 2, "B", "C", TRAVEL, null, 0, null, null, null, 2);
+        SegmentRow c = new SegmentRow(1, 3, "C", "D", TRAVEL, null, 0, null, null, null, 2);
         assertThat(BookingDetailsService.voucherDescription(1, List.of(a, b))).isEqualTo("B - C");
         assertThat(BookingDetailsService.voucherDescription(2, List.of(a, b, c))).isEqualTo("A - B, B - C");
         assertThat(BookingDetailsService.voucherDescription(3, List.of(a, b, c))).isEqualTo("A - B, B - C, C - D");
         assertThat(BookingDetailsService.flightSector(List.of())).isEmpty();
         assertThat(BookingDetailsService.assignationName("Ahmed Hassan-1")).isEqualTo("Ahmed Hassan");
         assertThat(BookingDetailsService.assignationName("")).isNull();
-        assertThat(BookingDetailsService.bundleServices(List.of(new BundleRow(1, 1, "[Meal]"),
-                new BundleRow(1, 1, "[Seat,Bag]")))).containsEntry(1, List.of(" Seat", "Bag"));
+        assertThat(BookingDetailsService.bundleServices(List.of(bundle(1, "[Meal]"),
+                bundle(1, "[Seat,Bag]")))).containsEntry(1, List.of(" Seat", "Bag"));
+    }
+
+    private static SsrRow bundle(int bookId, String description) {
+        return new SsrRow(bookId, 1, 1, 1, 1, null, 3, 0, description, "AED");
+    }
+
+    private static NoteRow note(int seq, String text, Timestamp modified) {
+        return new NoteRow(seq, 1, text, CREATED, 42, modified, 0, REF, 2);
     }
 
     private static BookingDetailsService.Viewer viewer() {

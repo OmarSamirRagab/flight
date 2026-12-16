@@ -139,6 +139,15 @@ public record ItineraryItem(
             boolean autoRefundAllowed,
             boolean leadPassenger) {
 
+        /** This passenger with the given action flags. */
+        public Passenger withActions(boolean mayVoid, boolean mayRefund, boolean mayAutoRefund) {
+            return new Passenger(title, firstName, lastName, age, travellerId, corporateId, assignedTo, emailId,
+                    nationality, mobileNo, ticketNo, passportExpiryDate, passportNo, bookingRefNo, middleName, dob,
+                    gender, phoneCode, lastUpdatedBy, passengerType, bookingStatus, passengerNo, identityType,
+                    refundStatus, cancellationCharge, passengerPrice, mayVoid, mayRefund, mayAutoRefund,
+                    leadPassenger);
+        }
+
         /** This passenger with the given refund status and cancellation charge. */
         public Passenger withRefund(Integer newRefundStatus, Double newCancellationCharge) {
             return new Passenger(title, firstName, lastName, age, travellerId, corporateId, assignedTo, emailId,

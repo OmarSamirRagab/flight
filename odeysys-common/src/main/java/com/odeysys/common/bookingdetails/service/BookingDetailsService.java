@@ -5,8 +5,10 @@ import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse.AgentOrder;
 import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse.ClientInfo;
 import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse.CostingPayment;
 import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse.DocsAndNotes;
+import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse.Document;
 import com.odeysys.common.bookingdetails.dto.BookingDetailsResponse.IssuedVoucher;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem;
+import com.odeysys.common.bookingdetails.dto.ItineraryItem.Actions;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.Flight;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.Journey;
 import com.odeysys.common.bookingdetails.dto.ItineraryItem.AutoReissueHistory;
@@ -18,11 +20,12 @@ import com.odeysys.common.bookingdetails.dto.ItineraryItem.WarningType;
 import com.odeysys.common.bookingdetails.dto.PassengerInfo;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.AgentOrderRow;
-import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.BundleRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.EmdRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.CustomerRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.FlightBookRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.InvoiceRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.LegRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.NoteRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.PassengerRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.PaxSegmentRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.ProductRefRow;
@@ -30,6 +33,7 @@ import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.Ref
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.RefundRequestPassengerRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.RefundRequestRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.SegmentRow;
+import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.SsrRow;
 import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.TransactionRow;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.settings.service.SystemSettingService;
@@ -59,9 +63,9 @@ import java.util.stream.Collectors;
  *
  * <p>Built so far: the order, its client, every flight booking with its journeys, flights and passengers, the hold
  * time-limit warning, the issued-voucher list, refunds, the passengers' refund status and cancellation charge, and the
- * auto-reissue history ({@link BookingRefunds}). Not built yet, left at the value legacy gives a booking without them:
- * the action buttons and the supplier void/cancel/partial-refund flags, costing, notes, documents and the passengers'
- * extras ({@code passengerInfos}).
+ * auto-reissue history ({@link BookingRefunds}), costing ({@link BookingCosting}), notes ({@link BookingNotes}),
+ * documents, the passengers' extras ({@link BookingPassengerExtras}) and the action buttons
+ * ({@link BookingActionsService}).
  */
 @Slf4j
 @Service
@@ -94,6 +98,7 @@ public class BookingDetailsService {
     private final BookingDetailsRepository repository;
     private final UserRepository users;
     private final SystemSettingService settings;
+    private final BookingActionsService actionsService;
 
     /** The logged-in portal user asking for the page. */
     public record Viewer(Integer userId, String agencyCode) {}
@@ -112,7 +117,9 @@ public class BookingDetailsService {
         Function<Integer, Optional<User>> user = id -> userCache.computeIfAbsent(id, users::findById);
 
         Optional<AgentOrderRow> order = repository.agentOrder(orderId);
-        Optional<String> firstNote = order.flatMap(o -> repository.firstNoteText(o.id()));
+        List<NoteRow> notes = order.map(o -> BookingNotes.sorted(repository.notes(o.id()))).orElse(List.of());
+        Optional<String> firstNote = notes.stream().findFirst()
+                .map(n -> n.noteText() == null ? "" : n.noteText());
         List<TransactionRow> transactions = repository.orderTransactions(orderId);
         Map<String, Integer> paymentStatusByTransaction = new HashMap<>();
         transactions.forEach(t -> paymentStatusByTransaction.put(t.transactionId(), t.currentPaymentStatus()));
@@ -124,11 +131,14 @@ public class BookingDetailsService {
             AgentOrderRow o = order.get();
             client = clientInfo(o);
             agentOrder = agentOrder(o, books.getFirst(), viewer, user);
-            docs = new DocsAndNotes(null, List.of(), List.of(), issuedVouchers(books, children));
+            docs = new DocsAndNotes(null, documents(o),
+                    BookingNotes.notes(notes, airlinePnr(books.getFirst(), children), viewer.userId(), user),
+                    issuedVouchers(books, children));
         }
 
         List<ItineraryItem> itineraries = new ArrayList<>();
         List<CostingPayment> costing = new ArrayList<>();
+        List<PassengerInfo> passengerInfos = new ArrayList<>();
         for (FlightBookRow book : books) {
             Flight flight = flight(book, children, order.orElse(null), firstNote, transactions,
                     paymentStatusByTransaction, viewer, user);
@@ -150,11 +160,30 @@ public class BookingDetailsService {
             }
             passengers = new ArrayList<>(BookingRefunds.withRequestStatus(passengers,
                     repository.refundRequestPassengerStatuses(book.bookingRefNo())));
+            Actions actions = null;
+            if (order.isPresent()) {
+                BookingActionsService.Result result = actionsService.actions(new BookingRows(book,
+                        children.segments(book.id()), children.legs(book.id()), children.paxSegments(book.id()),
+                        children.invoices(book.id())), flight.agentBookingStatus(), passengers);
+                actions = result.actions();
+                passengers = result.passengers();
+            }
             itineraries.add(new ItineraryItem(autoReissueHistory(book.bookingRefNo()), flight, refunds,
-                    passengers, journeys(book, children), null));
-            costing.add(CostingPayment.empty());
+                    passengers, journeys(book, children), actions));
+            List<SsrRow> ssrs = children.ssrs(book.id());
+            if (order.isPresent()) {
+                ssrs = BookingPassengerExtras.withoutRepeatedBundles(ssrs);
+                costing.add(BookingCosting.costing(book, children.segments(book.id()), children.passengers(book.id()),
+                        children.paxSegments(book.id()), children.invoices(book.id()), ssrs,
+                        repository.charges(order.get().id(), book.bookingRefNo()),
+                        repository.discounts(order.get().id(), book.bookingRefNo())));
+            } else {
+                costing.add(CostingPayment.empty());
+            }
+            passengerInfos.add(BookingPassengerExtras.passengerInfo(book, children.segments(book.id()),
+                    children.legs(book.id()), children.passengers(book.id()), children.paxSegments(book.id()), ssrs,
+                    children.emds(book.id())));
         }
-        List<PassengerInfo> passengerInfos = List.of();
         return new BookingDetailsResponse(client, itineraries, costing,
                 settings.isActionEnabled(SHOW_BOOKING_UNDER_PROCESS), passengerInfos, agentOrder, docs);
     }
@@ -200,6 +229,17 @@ public class BookingDetailsService {
                 lockDuration, o.creationTime(), o.lastLockAcquiredBy(), lockerType, portalUserHasNotReleasedLock,
                 o.agentBookStatus(), o.id(), o.orderCurrency(), o.branchId(), o.agencyId(), "",
                 firstBook.flightDocUrl(), firstBook.createdBy(), editable);
+    }
+
+    /** By sequence; legacy gave them in no fixed order. */
+    private List<Document> documents(AgentOrderRow o) {
+        return repository.documents(o.id()).stream()
+                .map(d -> new Document(d.docSeq(), d.documentPath(), d.fileName(), d.creationTime())).toList();
+    }
+
+    private static String airlinePnr(FlightBookRow book, Children children) {
+        List<SegmentRow> segments = children.segments(book.id());
+        return segments.isEmpty() || segments.getFirst().airlinePnr() == null ? "" : segments.getFirst().airlinePnr();
     }
 
     /** Legacy {@code getOrgNameFromOrgId}: the group name, or the id itself when there is none. */
@@ -310,7 +350,9 @@ public class BookingDetailsService {
                 flightSector(segments), airlinePnr, gdsPnr, paymentStatus, lockedBy, lockerType, lockedStatus, lockDate,
                 ref.map(ProductRefRow::agentBookingStatus).orElse(0), invoiceNumber, book.supplierName(), ticketPccId,
                 lockHolderName, book.bookingType(), importBooked, transactionId, editable, null, warnings(book),
-                book.creationTime(), payAfterHold, false, false, false);
+                book.creationTime(), payAfterHold, SupplierAfterSales.ticketVoid(book.supplierName()),
+                SupplierAfterSales.cancelBookAndHold(book.supplierName()),
+                SupplierAfterSales.partialRefund(book.supplierName()));
     }
 
     private static List<Warning> warnings(FlightBookRow book) {
@@ -340,7 +382,7 @@ public class BookingDetailsService {
     // ---------------------------------------------------------------- journeys
 
     private static List<Journey> journeys(FlightBookRow book, Children children) {
-        Map<Integer, List<String>> bundles = bundleServices(children.bundles(book.id()));
+        Map<Integer, List<String>> bundles = bundleServices(children.ssrs(book.id()));
         List<LegRow> legs = children.legs(book.id());
         List<Journey> journeys = new ArrayList<>();
         for (SegmentRow segment : children.segments(book.id())) {
@@ -378,10 +420,10 @@ public class BookingDetailsService {
      * Legacy {@code getBundleServices}: the bundle description split on commas, "[" turned into a space in the first
      * item and "]" dropped from the last; a later bundle of the same journey replaces an earlier one.
      */
-    static Map<Integer, List<String>> bundleServices(List<BundleRow> rows) {
+    static Map<Integer, List<String>> bundleServices(List<SsrRow> rows) {
         Map<Integer, List<String>> bundles = new HashMap<>();
-        for (BundleRow row : rows) {
-            if (row.description() == null || row.description().isEmpty()) {
+        for (SsrRow row : rows) {
+            if (row.ssrType() != SSR_BUNDLE || row.description() == null || row.description().isEmpty()) {
                 continue;
             }
             List<String> items = new ArrayList<>(Arrays.asList(row.description().split(",")));
@@ -491,7 +533,8 @@ public class BookingDetailsService {
                 group(repository.passengers(ids), PassengerRow::bookId),
                 group(repository.paxSegments(ids), PaxSegmentRow::bookId),
                 group(repository.invoices(ids), InvoiceRow::bookId),
-                group(repository.bundles(ids), BundleRow::bookId),
+                group(repository.ssrs(ids), SsrRow::bookId),
+                group(repository.emds(ids), EmdRow::bookId),
                 repository.importCases(ids));
     }
 
@@ -502,8 +545,8 @@ public class BookingDetailsService {
     /** Child rows of the order's flight bookings, per flight booking id. */
     private record Children(Map<Integer, List<SegmentRow>> segmentsByBook, Map<Integer, List<LegRow>> legsByBook,
             Map<Integer, List<PassengerRow>> passengersByBook, Map<Integer, List<PaxSegmentRow>> paxSegmentsByBook,
-            Map<Integer, List<InvoiceRow>> invoicesByBook, Map<Integer, List<BundleRow>> bundlesByBook,
-            Map<Integer, Integer> importCases) {
+            Map<Integer, List<InvoiceRow>> invoicesByBook, Map<Integer, List<SsrRow>> ssrsByBook,
+            Map<Integer, List<EmdRow>> emdsByBook, Map<Integer, Integer> importCases) {
 
         List<SegmentRow> segments(int id) {
             return segmentsByBook.getOrDefault(id, List.of());
@@ -525,8 +568,12 @@ public class BookingDetailsService {
             return invoicesByBook.getOrDefault(id, List.of());
         }
 
-        List<BundleRow> bundles(int id) {
-            return bundlesByBook.getOrDefault(id, List.of());
+        List<SsrRow> ssrs(int id) {
+            return ssrsByBook.getOrDefault(id, List.of());
+        }
+
+        List<EmdRow> emds(int id) {
+            return emdsByBook.getOrDefault(id, List.of());
         }
     }
 }

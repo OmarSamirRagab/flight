@@ -34,7 +34,17 @@ public class BookingDetailsRepository {
 
     /** {@code TT_TS_FB_SEGMENT_DETAIL}: one journey. */
     public record SegmentRow(int bookId, int segmentNo, String origin, String destination, Timestamp travelDate,
-            String bookingClass, int cabinClass, String airlinePnr, String spPnr, String inclCheckInBaggage) {}
+            String bookingClass, int cabinClass, String airlinePnr, String spPnr, String inclCheckInBaggage,
+            int bookingStatus, int vendorType, String marketingCarrier, String operatingCarrier) {
+
+        @SuppressWarnings("java:S107")
+        public SegmentRow(int bookId, int segmentNo, String origin, String destination, Timestamp travelDate,
+                          String bookingClass, int cabinClass, String airlinePnr, String spPnr,
+                          String inclCheckInBaggage, int bookingStatus) {
+            this(bookId, segmentNo, origin, destination, travelDate, bookingClass, cabinClass, airlinePnr, spPnr,
+                    inclCheckInBaggage, bookingStatus, 0, null, null);
+        }
+    }
 
     /** {@code TT_TS_FB_FLIGHTS_LEG_DETAIL}: one flight of a journey. */
     public record LegRow(int bookId, int segmentRefNo, int legOrder, String origin, String destination,
@@ -49,15 +59,57 @@ public class BookingDetailsRepository {
             Integer identityType, String nationality, String associatedTo, int travellerId, int corporateId,
             int lastUpdatedBy, String phoneCode) {}
 
-    /** {@code TT_TS_FB_PAX_SEG_BOOK_DETAIL}: a passenger on one journey. */
+    /** {@code TT_TS_FB_PAX_SEG_BOOK_DETAIL}: a passenger on one journey, with the fare parts the costing reads. */
     public record PaxSegmentRow(int bookId, int segmentRefNo, int passengerNo, String ticketNo,
-            int ticketBookingStatus, Double paxFare) {}
+            int ticketBookingStatus, Double paxFare, String frequentFlyerNo, Fares fares) {
 
-    /** {@code TT_TS_FB_INVOICE_DETAIL}. */
-    public record InvoiceRow(int bookId, String invoiceNumber, int ticketingPccId) {}
+        public PaxSegmentRow(int bookId, int segmentRefNo, int passengerNo, String ticketNo, int ticketBookingStatus,
+                             Double paxFare) {
+            this(bookId, segmentRefNo, passengerNo, ticketNo, ticketBookingStatus, paxFare, null, Fares.NONE);
+        }
+    }
 
-    /** A bundle ({@code SSR_TYPE} 3) of {@code TT_TS_FB_PASSENGER_SSR}. */
-    public record BundleRow(int bookId, int segmentRefNo, String description) {}
+    /** {@code PAX_BASE_FARE}, {@code PAX_ODEYSYS_MARKUP}, ... of a pax segment; each may be null. */
+    public record Fares(Double baseFare, Double markup, Double serviceCharge, Double discount, Double feeNTaxes,
+            Double branchMarkup) {
+        public static final Fares NONE = new Fares(null, null, null, null, null, null);
+    }
+
+    /** {@code TT_TS_FB_INVOICE_DETAIL}, with the agency markups the costing shares over the passengers. */
+    public record InvoiceRow(int bookId, String invoiceNumber, int ticketingPccId, double agencyMarkup,
+            double agencyOnflyMarkup, int branchMarkDownFlag, int searchPccId) {
+
+        public InvoiceRow(int bookId, String invoiceNumber, int ticketingPccId) {
+            this(bookId, invoiceNumber, ticketingPccId, 0, 0, 0, 0);
+        }
+
+        /** The credential the ticket was issued with, else the one it was searched with; 0 without one. */
+        public int credentialId() {
+            return Math.max(ticketingPccId > 0 ? ticketingPccId : searchPccId, 0);
+        }
+    }
+
+    /**
+     * {@code TT_TS_FB_PASSENGER_SSR}: an extra (0 baggage, 1 meal, 2 seat, 3 bundle, 4 bundle fare charge). The code
+     * is the one of {@code TT_TS_FB_PASSENGER_SSR_CODE} when set, else the row's own (legacy {@code getSsrCode}).
+     */
+    public record SsrRow(int bookId, int passengerNo, int segmentRefNo, int legNo, int ssrNo, String ssrCode,
+            int ssrType, double ssrAmount, String description, String currency) {}
+
+    /** {@code TT_TS_FB_PASSENGER_SSR_EMD}. */
+    public record EmdRow(int bookId, int passengerNo, int segmentRefNo, int legNo, int ssrNo, String emdTicketNumber,
+            String connectedTicketNumber) {}
+
+    /** An order charge ({@code TT_TS_AGENT_ORDER_CHARGE_DTLS}) or discount ({@code ..._DISCOUNT_DTLS}). */
+    public record AmountRow(Double amount, int paymentStatus) {}
+
+    /** {@code TT_TS_AGENT_ORDER_LOG_NOTES}. */
+    public record NoteRow(int logSeq, Integer operationType, String noteText, Timestamp creationTime,
+            Integer loggedBy, Timestamp lastModTime, Integer status, String bookingReferenceNo,
+            int agentBookingStatus) {}
+
+    /** {@code TT_TS_AGENT_ORDER_DOCUMENTS}. */
+    public record DocumentRow(Integer docSeq, String documentPath, String fileName, Timestamp creationTime) {}
 
     /** {@code TT_TS_AGENT_ORDER}. */
     public record AgentOrderRow(int id, String orderId, String agencyId, String branchId, int orderType,
@@ -124,12 +176,13 @@ public class BookingDetailsRepository {
     public List<SegmentRow> segments(Collection<Integer> bookIds) {
         return jdbc.sql("""
                         SELECT ID, SEGMENT_NO, ORIGIN, DESTINATION, TRAVEL_DATE, BOOKING_CLASS, CABIN_CLASS, AIRLINE_PNR,
-                               SP_PNR, INCL_CHECKIN_BAG_ALLOWANCE
+                               SP_PNR, INCL_CHECKIN_BAG_ALLOWANCE, BOOKING_STATUS, VENDOR_TYPE,
+                               MARKETING_CARRIER, OPERATING_CARRIER
                         FROM TT_TS_FB_SEGMENT_DETAIL WHERE\s""" + BOOK_IDS + " ORDER BY ID, SEGMENT_NO")
                 .param("ids", bookIds)
                 .query((rs, i) -> new SegmentRow(rs.getInt(1), rs.getInt(2), rs.getString(3), rs.getString(4),
                         rs.getTimestamp(5), rs.getString(6), rs.getInt(7), rs.getString(8), rs.getString(9),
-                        rs.getString(10)))
+                        rs.getString(10), rs.getInt(11), rs.getInt(12), rs.getString(13), rs.getString(14)))
                 .list();
     }
 
@@ -167,28 +220,93 @@ public class BookingDetailsRepository {
 
     public List<PaxSegmentRow> paxSegments(Collection<Integer> bookIds) {
         return jdbc.sql("""
-                        SELECT ID, SEGMENT_REF_NO, PASSENGER_NO, TICKET_NO, TICKET_BOOKING_STATUS, PAX_ODEYSYS_FARE
+                        SELECT ID, SEGMENT_REF_NO, PASSENGER_NO, TICKET_NO, TICKET_BOOKING_STATUS, PAX_ODEYSYS_FARE,
+                               FREQUENT_FLYER_NO, PAX_BASE_FARE, PAX_ODEYSYS_MARKUP, PAX_ODEYSYS_SERVICE_CHARGE,
+                               PAX_ODEYSYS_DISCOUNT, PAX_FEE_N_TAXES, TT_PAX_BRANCH_ONFLY_MARKUP
                         FROM TT_TS_FB_PAX_SEG_BOOK_DETAIL WHERE\s""" + BOOK_IDS
                         + " ORDER BY ID, FB_BOOKING_REF_NO, SEGMENT_REF_NO, PASSENGER_NO")
                 .param("ids", bookIds)
                 .query((rs, i) -> new PaxSegmentRow(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getString(4),
-                        rs.getInt(5), nullableDouble(rs, 6)))
+                        rs.getInt(5), nullableDouble(rs, 6), rs.getString(7),
+                        new Fares(nullableDouble(rs, 8), nullableDouble(rs, 9), nullableDouble(rs, 10),
+                                nullableDouble(rs, 11), nullableDouble(rs, 12), nullableDouble(rs, 13))))
                 .list();
     }
 
     public List<InvoiceRow> invoices(Collection<Integer> bookIds) {
-        return jdbc.sql("SELECT ID, INVOICE_NUMBER, TICKETING_PCC_ID FROM TT_TS_FB_INVOICE_DETAIL WHERE " + BOOK_IDS
-                        + " ORDER BY ID, FB_BOOKING_REF_NO, VENDOR_SEQ")
+        return jdbc.sql("""
+                        SELECT ID, INVOICE_NUMBER, TICKETING_PCC_ID, ODEYSYS_AGENCY_MARKUP, ODEYSYS_AGENT_ONFLY_MARKUP,
+                               TT_BRANCH_ONFLY_MARKDOWN, SEARCH_PCC_ID
+                        FROM TT_TS_FB_INVOICE_DETAIL WHERE\s""" + BOOK_IDS + " ORDER BY ID, FB_BOOKING_REF_NO, VENDOR_SEQ")
                 .param("ids", bookIds)
-                .query((rs, i) -> new InvoiceRow(rs.getInt(1), rs.getString(2), rs.getInt(3)))
+                .query((rs, i) -> new InvoiceRow(rs.getInt(1), rs.getString(2), rs.getInt(3), rs.getDouble(4),
+                        rs.getDouble(5), rs.getInt(6), rs.getInt(7)))
                 .list();
     }
 
-    public List<BundleRow> bundles(Collection<Integer> bookIds) {
-        return jdbc.sql("SELECT ID, SEGMENT_REF_NO, DESCRIPTION FROM TT_TS_FB_PASSENGER_SSR WHERE SSR_TYPE = 3 AND "
-                        + BOOK_IDS + " ORDER BY ID, FB_BOOKING_REF_NO, PASSENGER_NO, LEG_NO, SSR_NO")
+    /** Every extra of the bookings, in the legacy primary-key order (ID, PASSENGER_NO, LEG_NO, SSR_NO). */
+    public List<SsrRow> ssrs(Collection<Integer> bookIds) {
+        return jdbc.sql("""
+                        SELECT S.ID, S.PASSENGER_NO, S.SEGMENT_REF_NO, S.LEG_NO, S.SSR_NO,
+                               COALESCE(NULLIF(C.SSR_CODE, ''), S.SSR_CODE), S.SSR_TYPE, S.SSR_AMOUNT, S.DESCRIPTION,
+                               S.CURRENCY
+                        FROM TT_TS_FB_PASSENGER_SSR S
+                        LEFT JOIN TT_TS_FB_PASSENGER_SSR_CODE C ON C.FLIGHT_BOOK_ID = S.ID
+                             AND C.PASSENGER_NO = S.PASSENGER_NO AND C.LEG_NO = S.LEG_NO AND C.SSR_NO = S.SSR_NO
+                        WHERE S.ID IN (:ids) ORDER BY S.ID, S.PASSENGER_NO, S.LEG_NO, S.SSR_NO""")
                 .param("ids", bookIds)
-                .query((rs, i) -> new BundleRow(rs.getInt(1), rs.getInt(2), rs.getString(3)))
+                .query((rs, i) -> new SsrRow(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5),
+                        rs.getString(6), rs.getInt(7), rs.getDouble(8), rs.getString(9), rs.getString(10)))
+                .list();
+    }
+
+    public List<EmdRow> emds(Collection<Integer> bookIds) {
+        return jdbc.sql("""
+                        SELECT ID, PASSENGER_NO, SEGMENT_REF_NO, LEG_NO, SSR_NO, EMD_TICKET_NUMBER, CONNECTED_TICKET_NUMBER
+                        FROM TT_TS_FB_PASSENGER_SSR_EMD WHERE\s""" + BOOK_IDS
+                        + " ORDER BY ID, FB_BOOKING_REF_NO, PASSENGER_NO, EMD_NO")
+                .param("ids", bookIds)
+                .query((rs, i) -> new EmdRow(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5),
+                        rs.getString(6), rs.getString(7)))
+                .list();
+    }
+
+    /** The order's charges on one booking. */
+    public List<AmountRow> charges(int orderContentId, String bookingRefNo) {
+        return amounts("SELECT CHARGE_AMOUNT, PAYMENT_STATUS FROM TT_TS_AGENT_ORDER_CHARGE_DTLS "
+                + "WHERE ID = ? AND BOOKING_REF_NO = ? ORDER BY CHARGE_TXN_ID", orderContentId, bookingRefNo);
+    }
+
+    /** The order's discounts on one booking. */
+    public List<AmountRow> discounts(int orderContentId, String bookingRefNo) {
+        return amounts("SELECT DISCOUNTED_AMOUNT, PAYMENT_STATUS FROM TT_TS_AGENT_ORDER_DISCOUNT_DTLS "
+                + "WHERE ID = ? AND BOOKING_REF_NO = ? ORDER BY DISCOUNT_TXN_ID", orderContentId, bookingRefNo);
+    }
+
+    private List<AmountRow> amounts(String sql, int orderContentId, String bookingRefNo) {
+        return jdbc.sql(sql).param(orderContentId).param(bookingRefNo)
+                .query((rs, i) -> new AmountRow(nullableDouble(rs, 1), rs.getInt(2)))
+                .list();
+    }
+
+    /** The order's log notes in primary-key order. */
+    public List<NoteRow> notes(int orderContentId) {
+        return jdbc.sql("""
+                        SELECT LOG_SEQ, OPERATION_TYPE, NOTE_TEXT, CREATION_TIME, LOGGED_BY, LAST_MOD_TIME, STATUS,
+                               BOOKING_REFERENCE_NO, AGENT_BOOKING_STATUS
+                        FROM TT_TS_AGENT_ORDER_LOG_NOTES WHERE ID = ? ORDER BY LOG_SEQ""")
+                .param(orderContentId)
+                .query((rs, i) -> new NoteRow(rs.getInt(1), nullableInt(rs, 2), rs.getString(3), rs.getTimestamp(4),
+                        nullableInt(rs, 5), rs.getTimestamp(6), nullableInt(rs, 7), rs.getString(8), rs.getInt(9)))
+                .list();
+    }
+
+    public List<DocumentRow> documents(int orderContentId) {
+        return jdbc.sql("SELECT DOC_SEQ, DOCUMENT_PATH, FILE_NAME, CREATION_TIME FROM TT_TS_AGENT_ORDER_DOCUMENTS "
+                        + "WHERE ID = ? ORDER BY DOC_SEQ")
+                .param(orderContentId)
+                .query((rs, i) -> new DocumentRow(nullableInt(rs, 1), rs.getString(2), rs.getString(3),
+                        rs.getTimestamp(4)))
                 .list();
     }
 
@@ -226,17 +344,6 @@ public class BookingDetailsRepository {
                 .query((rs, i) -> new CustomerRow(rs.getString(1), rs.getString(2), nullableInt(rs, 3),
                         rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
                         rs.getString(9), rs.getString(10), rs.getString(11), nullableInt(rs, 12)))
-                .optional();
-    }
-
-    /**
-     * Text of the order's first log note, or empty without notes; a null text is read as "".
-     */
-    public Optional<String> firstNoteText(int orderContentId) {
-        return jdbc.sql("SELECT COALESCE(NOTE_TEXT, '') FROM TT_TS_AGENT_ORDER_LOG_NOTES WHERE ID = ? "
-                        + "ORDER BY LOG_SEQ LIMIT 1")
-                .param(orderContentId)
-                .query(String.class)
                 .optional();
     }
 

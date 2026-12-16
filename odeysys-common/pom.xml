@@ -41,6 +41,12 @@
             <artifactId>libphonenumber</artifactId>
             <version>8.12.54</version>
         </dependency>
+        <!-- Country to time zone mapping of the void deadline; same version as legacy common-odeysys. -->
+        <dependency>
+            <groupId>com.ibm.icu</groupId>
+            <artifactId>icu4j</artifactId>
+            <version>64.2</version>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
