@@ -54,10 +54,7 @@ public class AddPaxService {
 
     public Outcome addPassengers(FlightSearchService.Searcher searcher, String token, ConfirmedFlight flight,
                                  List<PassengerInput> passengers) {
-        FlightSearchQuery query = flight.query();
-        if (PassengerDetailsService.documentAllowed(query, repository.airportCountries(airports(query)))) {
-            validateTravelDocuments(passengers);
-        }
+        checkTravelDocuments(flight.query(), passengers);
         SupplierAccount account = accounts.findSearchAccounts(searcher.agencyGroupId(), searcher.branchGroupId())
                 .stream().filter(a -> a.credentialId() == flight.offer().credentialId()).findFirst()
                 .orElseThrow(ConfirmedFlightLoader::gone);
@@ -83,6 +80,13 @@ public class AddPaxService {
         log.info("[AddPaxService][addPassengers] agency={} supplier={} passengers={}", searcher.agencyCode(),
                 account.supplierName(), passengers.size());
         return new Outcome(result.offerId(), result.responseId());
+    }
+
+    /** Travel documents are required on international trips (also by the ssr-quote and seat-map steps). */
+    void checkTravelDocuments(FlightSearchQuery query, List<PassengerInput> passengers) {
+        if (PassengerDetailsService.documentAllowed(query, repository.airportCountries(airports(query)))) {
+            validateTravelDocuments(passengers);
+        }
     }
 
     /**

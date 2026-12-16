@@ -5,6 +5,7 @@ import com.odeysys.common.flight.model.SupplierOfferState;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Extras the supplier sells with a confirmed offer. Read-only calls: nothing is booked. */
 public interface AncillaryConnector {
@@ -12,6 +13,9 @@ public interface AncillaryConnector {
     boolean supports(SupplierAccount account);
 
     Answer<List<JourneyBundles>> bundles(SupplierAccount account, Call call);
+
+    /** Every segment of the trip. */
+    Answer<SeatMap> seatMap(SupplierAccount account, Call call);
 
     /**
      * @param responseId     supplier response id of the latest step
@@ -55,5 +59,39 @@ public interface AncillaryConnector {
 
     /** One passenger, agency currency, not rounded (as legacy). */
     record BundlePrice(double total, double tax, double fee) {
+    }
+
+    /** @param passengers by the supplier's passenger key */
+    record SeatMap(String offerId, String responseId, Map<String, SeatPassenger> passengers,
+                   List<SeatSegment> segments) {
+    }
+
+    /** @param seatsBySegment the seat codes the passenger may take, by segment id */
+    record SeatPassenger(String documentNumber, Map<String, Set<String>> seatsBySegment) {
+    }
+
+    /** @param carrier the operating carrier; @param flightNumber the operating number, else the marketing one */
+    record SeatSegment(String segmentId, String origin, String destination, String departure, String arrival,
+                       String departureTerminal, String arrivalTerminal, String flightTime, String carrier,
+                       String flightNumber, String equipment, List<SeatDeck> decks) {
+    }
+
+    record SeatDeck(String name, List<SeatZone> zones) {
+    }
+
+    /** @param columns the column labels from left to right, null for an aisle; @param rows by row number */
+    record SeatZone(String zoneId, String cabinClass, List<String> columns, List<SeatRow> rows) {
+    }
+
+    /** @param seats by column label; aisles and lavatories are left out */
+    record SeatRow(int number, Map<String, SeatCell> seats) {
+    }
+
+    /**
+     * @param prices    by the supplier's passenger key, agency currency; empty for an occupied or blocked seat
+     * @param flatPrice the price when the supplier gave no price per passenger, else null
+     */
+    record SeatCell(String cellId, String code, String availability, List<String> characteristics,
+                    Map<String, Double> prices, Double flatPrice) {
     }
 }

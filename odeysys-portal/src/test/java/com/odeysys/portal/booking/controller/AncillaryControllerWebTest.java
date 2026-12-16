@@ -2,10 +2,13 @@ package com.odeysys.portal.booking.controller;
 
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
+import com.odeysys.common.flight.dto.SeatMapResponse;
 import com.odeysys.common.flight.dto.ServiceQuote;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
 import com.odeysys.common.flight.service.BundleService;
+import com.odeysys.common.flight.service.SeatMapService;
+import com.odeysys.common.flight.service.SelectedExtrasService;
 import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
@@ -27,10 +30,12 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,6 +59,10 @@ class AncillaryControllerWebTest {
     private PassengerDetailsPortalService passengerDetails;
     @MockitoBean
     private BundleService bundleService;
+    @MockitoBean
+    private SeatMapService seatMapService;
+    @MockitoBean
+    private SelectedExtrasService selectedExtrasService;
     @MockitoBean
     private UserRepository userRepository;
 
@@ -93,5 +102,46 @@ class AncillaryControllerWebTest {
                         + "\"bundleCode\":\"A\",\"bundleName\":\"Plus\",\"origin\":\"CAI\",\"destination\":\"JED\","
                         + "\"includedServices\":[\"Bag\"],\"flightId\":\"J1\",\"expiresAt\":99,\"signature\":\"sig\"}"
                         + "}]}],\"returnJourney\":[]},\"currency\":\"EGP\"}"));
+    }
+
+    @Test
+    void seatMapHasTheLegacyShapeAndNeedsPassengers() throws Exception {
+        ConfirmedFlight flight = mock(ConfirmedFlight.class);
+        when(passengerDetails.load(any(), eq("TOK"))).thenReturn(flight);
+        SeatMapResponse.Zone zone = new SeatMapResponse.Zone("Z1", 1, 2, "ECONOMY",
+                List.of(new SeatMapResponse.Column(0, "A", "SEAT")), List.of(new SeatMapResponse.Row(1, List.of(
+                new SeatMapResponse.Cell("Seat", "c1", "1A", "A", "AvailablePaid", List.of("Window"),
+                        List.of(new SeatMapResponse.SeatOffer("T1", true, 50, "sig", 99))),
+                new SeatMapResponse.Cell("Aisle", null, null, null, null, null, List.of())))));
+        when(seatMapService.seatMap(any(), eq("TOK"), eq(flight), argThat(p -> p.size() == 1), any())).thenReturn(
+                new SeatMapResponse("EGP", List.of(new SeatMapResponse.Passenger("T1", 0,
+                        new SeatMapResponse.Name("A", "B"))), List.of(new SeatMapResponse.Segment("SEG1", "CAI", "JED",
+                        "d", "a", null, null, "120", "XY", "100", "XY", "100", "320", new SeatMapResponse.CabinLayout(
+                        List.of(new SeatMapResponse.Deck("MAIN", List.of(zone)))))), "O", "R", List.of("Rule")));
+
+        mvc.perform(post("/v2/booking/seat-map").session(session).header("FlightToken", "TOK")
+                        .contentType("application/json").content("{\"passengers\":[{\"sequence\":1,\"passengerType\":1}],"
+                                + "\"addPassengerDetailsOfferId\":\"X\",\"responseId\":\"Y\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"currency\":\"EGP\",\"passengers\":[{\"passengerId\":\"T1\",\"type\":0,"
+                        + "\"name\":{\"firstName\":\"A\",\"lastName\":\"B\"}}],\"segments\":[{\"segmentId\":\"SEG1\","
+                        + "\"origin\":\"CAI\",\"destination\":\"JED\",\"departureDateTime\":\"d\","
+                        + "\"arrivalDateTime\":\"a\",\"departureTerminal\":null,\"arrivalTerminal\":null,"
+                        + "\"flightTime\":\"120\",\"operatingCarrierCode\":\"XY\",\"operatingFlightNumber\":\"100\","
+                        + "\"marketingCarrierCode\":\"XY\",\"marketingFlightNumber\":\"100\",\"equipment\":\"320\","
+                        + "\"cabinLayout\":{\"decks\":[{\"deck\":\"MAIN\",\"zones\":[{\"zoneId\":\"Z1\",\"rowCount\":1,"
+                        + "\"columnCount\":2,\"cabinClass\":\"ECONOMY\",\"columns\":[{\"columnId\":0,\"label\":\"A\","
+                        + "\"zoneType\":\"SEAT\"}],\"rows\":[{\"rowNumber\":1,\"cells\":[{\"cellCategory\":\"Seat\","
+                        + "\"cellId\":\"c1\",\"cellCode\":\"1A\",\"column\":\"A\",\"cellAvailability\":\"AvailablePaid\","
+                        + "\"cellCharacteristics\":[\"Window\"],\"passengerSeatOffers\":[{\"passengerId\":\"T1\","
+                        + "\"eligible\":true,\"price\":50.0,\"signature\":\"sig\",\"expiresAt\":99}]},"
+                        + "{\"cellCategory\":\"Aisle\",\"cellId\":null,\"cellCode\":null,\"column\":null,"
+                        + "\"cellAvailability\":null,\"cellCharacteristics\":null,\"passengerSeatOffers\":[]}]}]}]}]}}],"
+                        + "\"offerId\":\"O\",\"responseId\":\"R\",\"seatMapRules\":[\"Rule\"]}"));
+
+        mvc.perform(post("/v2/booking/seat-map").session(session).header("FlightToken", "TOK")
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().json("{\"message\":\"Passenger List Cannot Be Null\"}"));
     }
 }

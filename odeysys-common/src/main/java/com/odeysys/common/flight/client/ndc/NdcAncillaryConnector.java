@@ -21,7 +21,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Extras through the NDC integration service: port of ttesb-tt {@code NDCGetBundlesOperation} (V1 and V2). Legacy sent
+ * Extras through the NDC integration service: port of ttesb-tt {@code NDCGetBundlesOperation} (V1 and V2) and
+ * {@code NDCGetSeatMapOperation} (V2 only). Legacy sent
  * these calls without a timeout; the credential's fare-confirm timeouts are used.
  */
 @Slf4j
@@ -31,6 +32,8 @@ public class NdcAncillaryConnector implements AncillaryConnector {
 
     static final String BUNDLES_V1_PATH = "/api/bundles/GetOfferBundles";
     static final String BUNDLES_V2_PATH = "/api/V2/bundles/GetOfferBundles";
+    static final String SEAT_MAP_PATH = "/api/v2/SeatMap/Seat";
+    static final String MSG_NO_SEAT_MAP = "The seat map is not supported for the selected flight.";
 
     private final NdcSupplierCatalog catalog;
     private final NdcIntegrationClient client;
@@ -50,6 +53,33 @@ public class NdcAncillaryConnector implements AncillaryConnector {
                 new NdcAncillaryApi.BundleRequest(call.responseId(), offer.serviceSupplier(), offer.market(),
                         call.offerId()),
                 NdcAncillaryApi.BundleResponse.class, response -> mapBundles(response, account, call));
+    }
+
+    @Override
+    public Answer<SeatMap> seatMap(SupplierAccount account, Call call) {
+        if (!NdcShoppingConnector.V2_SUPPLIERS.contains(account.supplierName())) {
+            return Answer.rejected(MSG_NO_SEAT_MAP);
+        }
+        return post(account, call, SEAT_MAP_PATH, extrasRequest(call), NdcAncillaryApi.SeatMapResponse.class,
+                response -> {
+                    Optional<String> currency = NdcSeatMapMapper.currency(response);
+                    double factor = currency.isEmpty() ? 1 : rate(account, call, currency.get())
+                            .orElseThrow(() -> new NoRateException(currency.get())).doubleValue();
+                    return NdcSeatMapMapper.map(response, factor);
+                });
+    }
+
+    private static NdcAncillaryApi.ExtrasRequest extrasRequest(Call call) {
+        return new NdcAncillaryApi.ExtrasRequest(call.offer().serviceSupplier(), call.offer().market(),
+                call.responseId(), call.offerId(), call.selectedBundles().stream()
+                .map(b -> new NdcAncillaryApi.SelectedBundle(b.journeyId(), b.bundleCode())).toList());
+    }
+
+    /** The supplier's prices cannot be shown in the agency currency (legacy then showed seats at a rate of 1). */
+    static class NoRateException extends RuntimeException {
+        NoRateException(String currency) {
+            super("No exchange rate for " + currency);
+        }
     }
 
     /** A journey without bundles, or without an exchange rate for them, comes back with none (legacy failed). */
@@ -117,6 +147,8 @@ public class NdcAncillaryConnector implements AncillaryConnector {
             return Answer.of(mapper.apply(client.post(endpoint, path, request, responseType, call.correlationId())));
         } catch (NdcIntegrationClient.NdcCallException e) {
             return agentMessage(e).map(Answer::<T>rejected).orElseGet(() -> Answer.failed(e.getMessage()));
+        } catch (NoRateException e) {
+            return Answer.failed(e.getMessage());
         } catch (JacksonException e) {
             return Answer.failed("Unreadable answer of " + path + ": " + e.getOriginalMessage());
         }
