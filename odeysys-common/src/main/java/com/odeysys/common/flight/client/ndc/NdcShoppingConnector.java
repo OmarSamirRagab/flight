@@ -154,8 +154,7 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector,
     private List<FlightOffer> mapOffers(NdcSearchApi.SearchResponse response, SupplierAccount account,
                                         NdcSupplierCatalog.NdcSupplier supplier, String market,
                                         FlightSearchQuery query, Context context) {
-        boolean perCredentialRate = PER_CREDENTIAL_RATE_SERVICES.contains(supplier.serviceSupplier())
-                || PER_CREDENTIAL_RATE_SUPPLIERS.contains(account.supplierName());
+        boolean perCredentialRate = perCredentialRate(supplier.serviceSupplier(), account.supplierName());
         Map<String, Optional<BigDecimal>> rates = new HashMap<>();
         List<FlightOffer> offers = new ArrayList<>();
         for (NdcSearchApi.Offer offer : response.offers()) {
@@ -176,6 +175,11 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector,
                     !GDS_SERVICES.contains(supplier.serviceSupplier()))).ifPresent(offers::add);
         }
         return offers;
+    }
+
+    static boolean perCredentialRate(String serviceSupplier, String supplierName) {
+        return PER_CREDENTIAL_RATE_SERVICES.contains(serviceSupplier)
+                || PER_CREDENTIAL_RATE_SUPPLIERS.contains(supplierName);
     }
 
     @Override

@@ -1,0 +1,27 @@
+package com.odeysys.portal.booking.controller;
+
+import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.BundlesResponse;
+import com.odeysys.portal.booking.service.AncillaryPortalService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Extras of the flight of the header {@code FlightToken}; same paths as legacy {@code BookingControllerV2}. */
+@RestController
+@RequestMapping("/v2/booking")
+@RequiredArgsConstructor
+public class AncillaryController {
+
+    private final AncillaryPortalService service;
+
+    @GetMapping("/bundles")
+    public BundlesResponse bundles(@AuthenticationPrincipal PortalSessionUser user,
+                                   @RequestHeader(value = FareConfirmationController.FLIGHT_TOKEN_HEADER,
+                                           required = false) String flightToken) {
+        return service.bundles(user, flightToken);
+    }
+}
