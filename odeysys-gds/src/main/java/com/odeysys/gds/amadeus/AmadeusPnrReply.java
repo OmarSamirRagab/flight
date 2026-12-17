@@ -63,8 +63,7 @@ final class AmadeusPnrReply {
     }
 
     private static String message(Element info) {
-        return first(info, "errorWarningDescription").flatMap(d -> first(d, "freeText"))
-                .map(Element::getTextContent).map(String::trim).filter(t -> !t.isEmpty())
+        return first(info, "errorWarningDescription").flatMap(d -> text(d, "freeText").or(() -> text(d, "text")))
                 .or(() -> first(info, "errorCode").map(c -> "Amadeus error " + c.getTextContent().trim()))
                 .orElse("Amadeus error");
     }

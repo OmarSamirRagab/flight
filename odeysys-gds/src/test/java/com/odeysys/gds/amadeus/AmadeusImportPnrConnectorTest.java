@@ -34,7 +34,8 @@ class AmadeusImportPnrConnectorTest {
     private final AmadeusImportPnrConnector connector = connector(server);
 
     static AmadeusImportPnrConnector connector(AmadeusServer server) {
-        return new AmadeusImportPnrConnector(new AmadeusClient(server), JSON);
+        AmadeusClient client = new AmadeusClient(server);
+        return new AmadeusImportPnrConnector(client, new AmadeusPnrTicketing(client, 0), JSON);
     }
 
     @AfterEach
@@ -237,7 +238,8 @@ class AmadeusImportPnrConnectorTest {
         assertThat(priced.dealCode()).isNull();
         assertThat(priced.negotiated()).isFalse();
         assertThat(JSON.readValue(priced.state(), AmadeusFare.class))
-                .isEqualTo(new AmadeusFare(new BigDecimal("35700.00"), "MS"));
+                .isEqualTo(new AmadeusFare(new BigDecimal("35700.00"), "MS", Map.of("1", "YOWADT", "2", "YOWADT"),
+                        false));
     }
 
     @Test

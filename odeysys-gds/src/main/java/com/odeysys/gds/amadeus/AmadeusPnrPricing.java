@@ -181,8 +181,13 @@ final class AmadeusPnrPricing {
                         account.currency(), request.rate()), null, null, multiCarrier, false, null, null);
         List<String> fareBases = pnr.segments().stream().map(s -> flights.get(key(s))).filter(Objects::nonNull)
                 .flatMap(e -> first(e, "additionalFareDetails").flatMap(d -> text(d, "rateClass")).stream()).toList();
+        Map<String, String> bases = new HashMap<>();
+        for (Segment segment : pnr.segments()) {
+            Optional.ofNullable(flights.get(key(segment))).flatMap(e -> first(e, "additionalFareDetails"))
+                    .flatMap(d -> text(d, "rateClass")).ifPresent(basis -> bases.put(segment.tattoo(), basis));
+        }
         return new Pricing.Priced(offer, fareBases, null, negotiated,
-                json.writeValueAsString(new AmadeusFare(supplierTotal, plating)));
+                json.writeValueAsString(new AmadeusFare(supplierTotal, plating, bases, negotiated)));
     }
 
     /** Base, total and currency per traveler, as legacy {@code getFareAndCurrencyMap}. */

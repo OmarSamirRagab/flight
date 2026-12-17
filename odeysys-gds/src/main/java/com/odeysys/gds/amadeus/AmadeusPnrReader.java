@@ -173,7 +173,7 @@ final class AmadeusPnrReader {
     }
 
     /** An FA (ticket) element for one of the flights, as legacy marks a journey ticketed. */
-    private static boolean ticketed(Element reply, List<Segment> segments) {
+    static boolean ticketed(Element reply, List<Segment> segments) {
         Set<String> flights = segments.stream().map(Segment::tattoo).collect(Collectors.toSet());
         return AmadeusPnrReply.dataElements(reply).stream().filter(e -> "FA".equals(AmadeusPnrReply.segmentName(e)))
                 .flatMap(e -> references(e, "ST").stream()).anyMatch(flights::contains);

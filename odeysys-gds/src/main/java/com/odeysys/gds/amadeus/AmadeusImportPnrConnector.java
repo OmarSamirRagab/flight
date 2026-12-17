@@ -17,7 +17,8 @@ import java.util.Optional;
 import static com.odeysys.gds.amadeus.AmadeusPnrReply.RETRIEVE;
 
 /**
- * Import PNR of the supplier "Amadeus": port of legacy {@code AmadeusConnector.getImportPNRRetrieveResult}. Off by
+ * Import PNR of the supplier "Amadeus": port of legacy {@code AmadeusConnector.getImportPNRRetrieveResult},
+ * {@code getPricingOfSelectedSegmentAfterImportPNR} and {@code issueTicketForSelectedSegmentAfterImportPNR}. Off by
  * default: paying an imported PNR issues real tickets.
  */
 @Slf4j
@@ -29,9 +30,9 @@ public class AmadeusImportPnrConnector implements ImportPnrConnector {
     static final String MSG_NO_RESPONSE = "Amadeus did not answer with this PNR, please try again.";
     static final String MSG_PRICING_NO_RESPONSE = "The fare could not be checked with Amadeus, please try again.";
     static final String MSG_CHANGED = "The PNR was changed after it was read. Please import it again.";
-    static final String MSG_NOT_TICKETED_YET = "Ticketing an imported PNR is not available for Amadeus yet.";
 
     private final AmadeusClient client;
+    private final AmadeusPnrTicketing ticketing;
     private final JsonMapper jsonMapper;
 
     @Override
@@ -124,6 +125,11 @@ public class AmadeusImportPnrConnector implements ImportPnrConnector {
 
     @Override
     public TicketOutcome issue(SupplierAccount account, TicketOrder order) {
-        return TicketOutcome.failed("ERR", MSG_NOT_TICKETED_YET);
+        if (account.currency() == null) {
+            log.error("[AmadeusImportPnrConnector][issue] credential {} has no currency", account.credentialId());
+            return TicketOutcome.failed("ERR", AmadeusPnrTicketing.MSG_NO_ANSWER);
+        }
+        return ticketing.issue(account, jsonMapper.readValue(order.pnr().state(), AmadeusPnr.class),
+                jsonMapper.readValue(order.pricingState(), AmadeusFare.class), order.remarks());
     }
 }
