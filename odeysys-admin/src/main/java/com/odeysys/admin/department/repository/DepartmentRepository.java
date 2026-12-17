@@ -1,5 +1,6 @@
 package com.odeysys.admin.department.repository;
 
+import com.odeysys.admin.common.repository.LikePattern;
 import com.odeysys.admin.department.dto.DepartmentRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -59,7 +60,7 @@ public class DepartmentRepository {
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
         if (filter.name() != null && !filter.name().isEmpty()) {
             where.append(" AND DEPARTMENT LIKE ?");
-            params.add("%" + escapeLike(filter.name().trim()) + "%");
+            params.add(LikePattern.contains(filter.name()));
         }
         if (filter.approvalUserId() != null) {
             where.append(" AND APPROVAL_USER_ID = ?");
@@ -72,10 +73,6 @@ public class DepartmentRepository {
             where.append(" AND STATUS <> -1");
         }
         return where.toString();
-    }
-
-    private static String escapeLike(String value) {
-        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     /** Deleted departments (status -1) are returned too. */

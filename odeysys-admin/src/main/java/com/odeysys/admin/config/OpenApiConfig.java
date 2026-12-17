@@ -43,12 +43,13 @@ public class OpenApiConfig {
     @Bean
     GroupedOpenApi authApi() {
         return GroupedOpenApi.builder().group("1-auth").pathsToMatch("/Admin2/**", "/settings/password")
-                .pathsToExclude("/Admin2/department/**").build();
+                .pathsToExclude("/Admin2/department/**", "/Admin2/role/**").build();
     }
 
     @Bean
     GroupedOpenApi companyApi() {
-        return GroupedOpenApi.builder().group("2-company").pathsToMatch("/Admin2/department/**").build();
+        return GroupedOpenApi.builder().group("2-company")
+                .pathsToMatch("/Admin2/department/**", "/Admin2/role/**").build();
     }
 
     @Bean

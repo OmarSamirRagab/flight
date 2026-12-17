@@ -153,6 +153,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | OTP step (`/Admin2/otp`) | `POST send`, `POST verify`, `POST resend` (switch: `TT_TS_SETTINGS` `OTP_ADMIN_STATUS`, not the portal's `OTP_STATUS`) |
 | Passwords | `POST /Admin2/changePassword/`, `POST /Admin2/expirePassword`, `GET /Admin2/checkCredentials`, `POST /Admin2/resetPassword`, `POST /Admin2/resetPasswordDetails`, `GET /settings/password` |
 | Departments (`/Admin2/department`) | `GET searchDepartmentResult`, `GET {id}`, `GET getQueueList`, `GET check-duplicate`, `POST`, `PUT {id}`, `PATCH approveOrReject/{id}`, `PATCH activateOrDeactivate/{id}`, `DELETE deleteDepartment/{id}` (soft delete) |
+| Roles (`/Admin2/role`) | `GET search`, `GET {id}`, `GET checkNameIsExist`, `POST add`, `POST copy`, `PUT update/{id}`, `PATCH approvalStatus/{id}`, `PATCH updateStatus/{id}` |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
@@ -173,6 +174,12 @@ staff check) and `approveOrReject` only 1 and 2 (legacy rejected on any other nu
 department can no longer be updated (legacy brought it back); a failed write is a 500 (legacy answered 201 or 204);
 `%` and `_` in the searched name are plain characters. New rows take their id from `TT_SEQUENCES` `CONTENT_ID`, the
 counter legacy uses.
+Roles: the permissions are written to both `TT_TS_ROLE_MENU_PERMISSIONS` and the old `TT_TS_ROLE_TAB_MENU` (legacy JSP
+screens), in one transaction (legacy used several, and answered 201 or 204 when the second one failed); a taken name is
+409 and a name with other characters than letters and spaces 400 (legacy only offered `checkNameIsExist`); an unknown
+role is 404 (legacy 500); `approvalStatus/{id}` takes only 1 and 2 (legacy rejected on 0) and `updateStatus/{id}` only 0
+and 1; a copy keeps the rights on screens without a menu key (legacy failed on them). As in legacy, any logged-in admin
+user may call these endpoints: the screen rights are enforced by the frontend only.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
 packages need beans only the portal provides. Add a package there when an admin feature needs it.
