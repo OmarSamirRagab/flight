@@ -70,6 +70,49 @@ public class ReissueRepository {
         return airports;
     }
 
+    /** The baggage allowances and plating carrier of one journey ({@code TT_TS_FB_SEGMENT_DETAIL}). */
+    public record JourneyExtras(int segmentNo, String adultCheckIn, String childCheckIn, String infantCheckIn,
+                                String adultCabin, String childCabin, String infantCabin, String platingCarrier) {}
+
+    public Map<Integer, JourneyExtras> journeyExtras(int bookId) {
+        Map<Integer, JourneyExtras> extras = new HashMap<>();
+        jdbc.sql("""
+                        SELECT SEGMENT_NO, INCL_CHECKIN_BAG_ALLOWANCE, CHILD_INCL_CHECKIN_BAG_ALLOWANCE,
+                               INFANT_INCL_CHECKIN_BAG_ALLOWANCE, ADULT_CABIN_BAGGAGE_ALLOWANCE,
+                               CHILD_CABIN_BAGGAGE_ALLOWANCE, INFANT_CABIN_BAGGAGE_ALLOWANCE, PLATING_CARRIER
+                        FROM TT_TS_FB_SEGMENT_DETAIL WHERE ID = ? ORDER BY SEGMENT_NO""")
+                .param(bookId)
+                .query((rs, i) -> new JourneyExtras(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8)))
+                .list().forEach(row -> extras.putIfAbsent(row.segmentNo(), row));
+        return extras;
+    }
+
+    /** {@code EQUIPMENT_TYPE} of each leg, by "segmentRefNo-legOrder". */
+    public Map<String, String> legEquipment(int bookId) {
+        Map<String, String> equipment = new HashMap<>();
+        jdbc.sql("SELECT SEGMENT_REF_NO, LEG_ORDER, EQUIPMENT_TYPE FROM TT_TS_FB_FLIGHTS_LEG_DETAIL WHERE ID = ?")
+                .param(bookId)
+                .query((rs, i) -> {
+                    equipment.put(rs.getInt(1) + "-" + rs.getInt(2), rs.getString(3));
+                    return null;
+                }).list();
+        return equipment;
+    }
+
+    /** The first invoice's fare type, branch markup, amount billed and currency. */
+    public record InvoiceExtras(String fareType, Double branchMarkup, double agentAmountToReceive, String currency) {}
+
+    public Optional<InvoiceExtras> invoiceExtras(int bookId) {
+        return jdbc.sql("""
+                        SELECT FARE_TYPE, BRANCH_ONFLY_MARKUP, AGENT_AMT_TO_RECEIVE, CURRENCY
+                        FROM TT_TS_FB_INVOICE_DETAIL WHERE ID = ? ORDER BY FB_BOOKING_REF_NO, VENDOR_SEQ LIMIT 1""")
+                .param(bookId)
+                .query((rs, i) -> new InvoiceExtras(rs.getString(1), rs.getObject(2, Double.class), rs.getDouble(3),
+                        rs.getString(4)))
+                .list().stream().findFirst();
+    }
+
     /** Legacy {@code GET_AGENT_BOOKING_STATUS_FROM_PRODUCT_REF}; empty when there is no order line. */
     public Optional<Integer> agentBookingStatus(String bookingRef) {
         return jdbc.sql("SELECT AGENT_BOOKING_STATUS FROM TT_TS_AGENT_ORDER_PRODUCT_REF WHERE BOOKING_REF_NO = ? LIMIT 1")

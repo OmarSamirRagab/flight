@@ -3,10 +3,12 @@ package com.odeysys.portal.reissue.controller;
 import com.odeysys.common.reissue.dto.ReissueEligibilityResponse;
 import com.odeysys.common.reissue.dto.ReissueFareResponse;
 import com.odeysys.common.reissue.dto.ReissueGraph;
+import com.odeysys.common.reissue.dto.ReissueReviewResponse;
 import com.odeysys.common.reissue.dto.ReissueSearchRequest;
 import com.odeysys.common.reissue.model.ReissueActor;
 import com.odeysys.common.reissue.service.ReissueEligibilityService;
 import com.odeysys.common.reissue.service.ReissueHoldService;
+import com.odeysys.common.reissue.service.ReissueReviewService;
 import com.odeysys.common.reissue.service.ReissueSearchService;
 import com.odeysys.common.web.CorrelationIdFilter;
 import com.odeysys.portal.auth.model.PortalSessionUser;
@@ -39,6 +41,7 @@ public class ReissueController {
     private final ReissueEligibilityService eligibility;
     private final ReissueSearchService search;
     private final ReissueHoldService holds;
+    private final ReissueReviewService review;
 
     @GetMapping("/{bookingRef}/eligibility")
     public ReissueEligibilityResponse eligibility(@AuthenticationPrincipal PortalSessionUser user,
@@ -66,6 +69,14 @@ public class ReissueController {
             @AuthenticationPrincipal PortalSessionUser user, @PathVariable("bookingRef") String bookingRef,
             @RequestHeader(FLIGHT_TOKEN_HEADER) String flightToken) {
         return holds.fareConfirmation(bookingRef, flightToken, actor(user));
+    }
+
+    /** The booking beside the held offer, and the passengers; calls no supplier. */
+    @GetMapping("/{bookingRef}/review")
+    public ReissueReviewResponse review(@AuthenticationPrincipal PortalSessionUser user,
+                                        @PathVariable("bookingRef") String bookingRef,
+                                        @RequestHeader(FLIGHT_TOKEN_HEADER) String flightToken) {
+        return review.review(bookingRef, flightToken, actor(user));
     }
 
     static ReissueActor actor(PortalSessionUser user) {
