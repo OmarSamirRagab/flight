@@ -8,7 +8,7 @@ import com.odeysys.portal.report.dto.SalesReportRequest;
 import com.odeysys.portal.report.dto.StatementReportRequest;
 import com.odeysys.portal.report.dto.TotalDueRequest;
 import com.odeysys.portal.report.dto.TotalDueRow;
-import com.odeysys.portal.report.excel.LegacyXls;
+import com.odeysys.common.excel.LegacyXls;
 import com.odeysys.portal.report.model.BookingData;
 import com.odeysys.portal.report.model.SalesData;
 import com.odeysys.portal.report.model.StatementData;

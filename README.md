@@ -161,6 +161,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
+| Top-ups (`/Admin2/topup`) | `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -237,6 +238,13 @@ rejected or reopened (409; legacy allowed it), approving it again changes nothin
 400 (legacy then ignored the status too); the agency's phone has its own country code (legacy put the contact's code before
 it). As in legacy every admin sees all requests, nobody is mailed, and the frontend approves a request with a second call
 after the agency is added.
+Top-ups: only a top-up that waits for approval can be approved or rejected, anything else is 409 (legacy answered 200; one
+still to be paid online was credited, even by a rejection), an unknown one or one of another branch is 404; the top-up and
+the wallet are locked, so two approvals at once credit once (legacy could credit twice). `SETTLEMENT_DETAILS` keeps the
+credit that was really paid (legacy wrote another amount when the top-up balance helped to pay). A failed approval is
+logged, not mailed. The list shows every top-up once, finds both spellings of a payment type (`bankTransfer`,
+`BANK_TRANSFER`), and ignores a blank payment mode. Not ported yet: adding a top-up (`POST`), `check-status` (Fawry), and
+the receipt endpoints (`receipt/read`, `downloadReceiptExcel`, `downloadReceiptsExcel`), which no released frontend calls.
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

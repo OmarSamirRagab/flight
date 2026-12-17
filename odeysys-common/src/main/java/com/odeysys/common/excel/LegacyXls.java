@@ -1,4 +1,4 @@
-package com.odeysys.portal.report.excel;
+package com.odeysys.common.excel;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;

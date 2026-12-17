@@ -6,7 +6,7 @@ import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.quote.dto.QuoteSearch;
 import com.odeysys.portal.quote.dto.RejectRequest;
 import com.odeysys.portal.quote.repository.QuoteRepository;
-import com.odeysys.portal.report.excel.LegacyXls;
+import com.odeysys.common.excel.LegacyXls;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

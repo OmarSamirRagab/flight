@@ -15,6 +15,12 @@
     <description>Shared domain, persistence, security and web infrastructure for the portal and admin apps</description>
 
     <dependencies>
+        <!-- Excel downloads (.xls, HSSF), same format as legacy. -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi</artifactId>
+            <version>5.4.1</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
