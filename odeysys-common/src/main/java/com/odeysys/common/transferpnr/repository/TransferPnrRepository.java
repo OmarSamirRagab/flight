@@ -22,7 +22,8 @@ public class TransferPnrRepository {
     private final JdbcClient jdbc;
 
     /** Legacy {@code PnrDetails}: the latest booking with this PNR. */
-    public record PnrBooking(String bookingRef, String branchId, String agencyId, Integer bookingStatus) {
+    public record PnrBooking(String bookingRef, String branchId, String agencyId, Integer bookingStatus,
+                             String supplierName) {
     }
 
     /** Legacy {@code CHECK_PNR_EXISTS}. */
@@ -34,7 +35,7 @@ public class TransferPnrRepository {
     /** Legacy {@code GET_PNR_DETAILS}. */
     public Optional<PnrBooking> findBooking(String pnr) {
         return jdbc.sql("""
-                        SELECT b.FB_BOOKING_REF_NO, b.BRANCH_ID, b.AGENCY_ID, b.BOOKING_STATUS
+                        SELECT b.FB_BOOKING_REF_NO, b.BRANCH_ID, b.AGENCY_ID, b.BOOKING_STATUS, b.SUPPLIER_NAME
                         FROM TT_TS_FLIGHT_BOOK b
                         JOIN TT_TS_FB_SEGMENT_DETAIL s ON b.FB_BOOKING_REF_NO = s.FB_BOOKING_REF_NO
                         WHERE s.SP_PNR = ? OR s.AIRLINE_PNR = ?
@@ -42,7 +43,7 @@ public class TransferPnrRepository {
                         LIMIT 1""")
                 .params(pnr, pnr)
                 .query((rs, i) -> new PnrBooking(rs.getString(1), rs.getString(2), rs.getString(3),
-                        (Integer) rs.getObject(4)))
+                        (Integer) rs.getObject(4), rs.getString(5)))
                 .optional();
     }
 
@@ -59,5 +60,57 @@ public class TransferPnrRepository {
                         WHERE PNR = ? AND TRANSFER_PNR_REQUEST_STATUS = 0
                         ORDER BY ID DESC LIMIT 1""")
                 .param(pnr).query(String.class).optional();
+    }
+
+    /** Legacy {@code GET_EXIST_PENDING_REQUEST_FOR_PNR}. */
+    public boolean pendingExists(String pnr) {
+        return jdbc.sql("""
+                        SELECT COUNT(*) FROM TT_TS_TRANSFER_PNR_REQUEST
+                        WHERE PNR = ? AND TRANSFER_PNR_REQUEST_STATUS = 0""")
+                .param(pnr).query(Long.class).single() > 0;
+    }
+
+    /** Legacy {@code GET_REJECTED_REQUEST_COUNT_FOR_TARGET_AGENCY}. */
+    public long countRejected(String pnr, String fromAgency, String toAgency) {
+        return jdbc.sql("""
+                        SELECT COUNT(*) FROM TT_TS_TRANSFER_PNR_REQUEST
+                        WHERE PNR = ? AND FROM_AGENCY = ? AND TO_AGENCY = ? AND TRANSFER_PNR_REQUEST_STATUS = 2""")
+                .params(pnr, fromAgency, toAgency).query(Long.class).single();
+    }
+
+    /** {@code TT_TS_SETTINGS.ACTION_VALUE} (legacy {@code SystemSettingService}, without its cache). */
+    public Optional<String> setting(String key) {
+        return jdbc.sql("SELECT ACTION_VALUE FROM TT_TS_SETTINGS WHERE ACTION_KEY = ? LIMIT 1")
+                .param(key).query(String.class).optional();
+    }
+
+    /** Legacy {@code GET_COUNTRY_ID_BY_AGENCY_CODE}. */
+    public Optional<Integer> countryOf(String agencyCode) {
+        return jdbc.sql("SELECT COUNTRY_ID FROM TT_ORGANIZATION WHERE ORGANIZATION_ID = ? LIMIT 1")
+                .param(agencyCode).query((rs, i) -> (Integer) rs.getObject(1)).optional();
+    }
+
+    /** Legacy {@code GET_TRANSFER_PNR_OPTION_WITH_ORGANIZATION_ID}. */
+    public boolean transferOptionOn(String agencyCode) {
+        return jdbc.sql("SELECT COUNT(*) FROM TT_ORGANIZATION WHERE ORGANIZATION_ID = ? AND TRANSFER_PNR = 1")
+                .param(agencyCode).query(Long.class).single() > 0;
+    }
+
+    /**
+     * Locks the booking row until the end of the transaction, so two requests about one booking are handled one after
+     * the other. @return whether the booking exists
+     */
+    public boolean lockBooking(String bookingRef) {
+        return !jdbc.sql("SELECT ID FROM TT_TS_FLIGHT_BOOK WHERE FB_BOOKING_REF_NO = ? FOR UPDATE")
+                .param(bookingRef).query(Long.class).list().isEmpty();
+    }
+
+    /** Legacy {@code saveTransferPnrRequest}: a pending request; creation and modification times are the defaults. */
+    public void insertPending(String bookingRef, String pnr, String fromAgency, String toAgency, int userId) {
+        jdbc.sql("""
+                        INSERT INTO TT_TS_TRANSFER_PNR_REQUEST (FB_BOOKING_REF_NO, PNR, FROM_AGENCY, TO_AGENCY,
+                            TRANSFER_PNR_REQUEST_STATUS, CREATED_BY, LAST_UPDATED_BY)
+                        VALUES (?, ?, ?, ?, 0, ?, ?)""")
+                .params(bookingRef, pnr, fromAgency, toAgency, userId, userId).update();
     }
 }

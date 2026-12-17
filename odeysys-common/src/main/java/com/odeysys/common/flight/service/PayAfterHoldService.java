@@ -221,11 +221,17 @@ public class PayAfterHoldService implements BankTicketing {
         if (book.lastTicketingDate() != null && !LocalDateTime.now(clock).isBefore(book.lastTicketingDate())) {
             throw LegacyApiException.conflict(MSG_TICKETING_TIME);
         }
-        if (catalog.find(book.supplierName()).isEmpty() || FARE_CONFIRM_FIRST.contains(book.supplierName())) {
+        if (!supports(book.supplierName())) {
             log.warn("[PayAfterHoldService][checkPayable] booking={} supplier {} not supported", book.bookingRef(),
                     book.supplierName());
             throw LegacyApiException.conflict(MSG_NOT_SUPPORTED);
         }
+    }
+
+    /** Whether a held booking of this supplier can be paid here: NDC integration, without a fare check first. */
+    public boolean supports(String supplierName) {
+        return supplierName != null && catalog.find(supplierName).isPresent()
+                && !FARE_CONFIRM_FIRST.contains(supplierName);
     }
 
     private Optional<SupplierAccount> account(int agencyGroupId, int branchGroupId, Book book) {
