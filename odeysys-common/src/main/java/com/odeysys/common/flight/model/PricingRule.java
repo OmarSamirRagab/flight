@@ -12,7 +12,7 @@ import java.util.Set;
  * ({@code TT_TS_RULE_CRITERIA}) and per-segment amounts ({@code TT_TS_RULE_SEGMENT}). Legacy turned these rows into
  * Drools rules (`SimulationRuleService`); {@link RuleMatcher} and {@link OfferPricer} evaluate them directly.
  *
- * @param type         0 markup, 1 discount, 2 service charge (3 cancellation and 4 reissue are not loaded)
+ * @param type         0 markup, 1 discount, 2 service charge, 4 reissue service charge (3 cancellation is not loaded)
  * @param countries    {@code COUNTRY}: the session country must be one of them
  * @param criteriaLevel 2: branch/staff users only (never agents), 3: agents only, 4: user groups (never matched,
  *                     see README), other: everyone
@@ -43,6 +43,8 @@ public record PricingRule(
     public static final int MARKUP = 0;
     public static final int DISCOUNT = 1;
     public static final int SERVICE_CHARGE = 2;
+    /** Only the reissue reads it; {@link OfferPricer} ignores it. */
+    public static final int REISSUE_SERVICE_CHARGE = 4;
 
     /**
      * @param relation  0 {@code &&}, 1 {@code ||}: joins this criterion to the previous one (ignored on the first)

@@ -1,16 +1,22 @@
 package com.odeysys.portal.reissue.controller;
 
 import com.odeysys.common.reissue.dto.ReissueEligibilityResponse;
+import com.odeysys.common.reissue.dto.ReissueGraph;
+import com.odeysys.common.reissue.dto.ReissueSearchRequest;
 import com.odeysys.common.reissue.model.ReissueActor;
 import com.odeysys.common.reissue.service.ReissueEligibilityService;
+import com.odeysys.common.reissue.service.ReissueSearchService;
 import com.odeysys.common.web.CorrelationIdFilter;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,11 +31,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReissueController {
 
     private final ReissueEligibilityService eligibility;
+    private final ReissueSearchService search;
 
     @GetMapping("/{bookingRef}/eligibility")
     public ReissueEligibilityResponse eligibility(@AuthenticationPrincipal PortalSessionUser user,
                                                   @PathVariable("bookingRef") String bookingRef) {
         return eligibility.eligibility(bookingRef, actor(user));
+    }
+
+    @PostMapping("/{bookingRef}/search")
+    public ReissueGraph.SearchResponse search(@AuthenticationPrincipal PortalSessionUser user,
+                                              @PathVariable("bookingRef") String bookingRef,
+                                              @Valid @RequestBody ReissueSearchRequest request) {
+        return search.search(bookingRef, request, actor(user));
     }
 
     static ReissueActor actor(PortalSessionUser user) {

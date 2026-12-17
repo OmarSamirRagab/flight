@@ -4,6 +4,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -38,6 +42,32 @@ public class ReissueRepository {
                 .param(bookId)
                 .query(String.class)
                 .list().stream().filter(Objects::nonNull).findFirst();
+    }
+
+    /** One {@code TT_AIRPORT_DETAILS} row with its city and country (legacy {@code AirportModal}). */
+    public record AirportRow(String code, String airportName, String cityName, String countryName, Integer cityId,
+                             Integer countryId) {}
+
+    /** Airports by upper-case code; the active, most recently changed row wins, as the pricing lookups. */
+    public Map<String, AirportRow> airports(Collection<String> codes) {
+        Map<String, AirportRow> airports = new HashMap<>();
+        if (codes.isEmpty()) {
+            return airports;
+        }
+        jdbc.sql("""
+                        SELECT UPPER(a.AIRPORT_CODE), a.AIRPORT_NAME, ci.CITY_NAME, co.COUNTRY_NAME, a.CITY_ID, a.COUNTRY_ID
+                        FROM TT_AIRPORT_DETAILS a
+                        LEFT JOIN TT_CITY ci ON ci.CITY_ID = a.CITY_ID
+                        LEFT JOIN TT_COUNTRY co ON co.COUNTRY_ID = a.COUNTRY_ID
+                        WHERE a.AIRPORT_CODE IN (:codes) ORDER BY a.STATUS DESC, a.LAST_MOD_TIME DESC""")
+                .param("codes", List.copyOf(codes))
+                .query((rs, i) -> {
+                    airports.putIfAbsent(rs.getString(1), new AirportRow(rs.getString(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4), rs.getObject(5, Integer.class),
+                            rs.getObject(6, Integer.class)));
+                    return null;
+                }).list();
+        return airports;
     }
 
     /** Legacy {@code GET_AGENT_BOOKING_STATUS_FROM_PRODUCT_REF}; empty when there is no order line. */

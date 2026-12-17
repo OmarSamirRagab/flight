@@ -102,7 +102,7 @@ public class PricingRuleRepository {
                                MARKUP_VALUE_INFANT, MARKUP_TYPE_INFANT, FARE_TYPE_INFANT
                         FROM TT_TS_RULES
                         WHERE RULE_GROUP_ID = ? AND STATUS = 1 AND APPROVAL_STATUS = 1 AND RULE_END_DATE > ?
-                          AND RULE_TYPE IN (0, 1, 2)
+                          AND RULE_TYPE IN (0, 1, 2, 4)
                         ORDER BY LAST_MOD_TIME""")
                 .params(RULE_GROUP, Timestamp.valueOf(yesterday))
                 .query((rs, n) -> {
