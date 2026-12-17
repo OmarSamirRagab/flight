@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -13,6 +14,9 @@ import java.util.Map;
 @Repository
 @RequiredArgsConstructor
 public class AuditLog {
+
+    private static final int OLD_LOG_APPROVED = 6;
+    private static final int OLD_LOG_REJECTED = 7;
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
@@ -32,6 +36,19 @@ public class AuditLog {
         changes.put("current", current);
         changes.put("old", old);
         insert(user, AuditAction.EDIT, subject, changes);
+    }
+
+    /** The older {@code AUDIT_LOG}, which legacy writes as well for approvals. */
+    public void recordApprovalInOldLog(AdminSessionUser user, boolean approved, String type, int id, String name) {
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.sql("""
+                        INSERT INTO AUDIT_LOG (USER_ID, DESCRIPTION, AUDIT_OPERATION, AUDIT_ACTION, CREATION_TIME, LAST_MOD_TIME)
+                        VALUES (?, ?, 'ApprovalStatus', ?, ?, ?)""")
+                .param(user.getUserId())
+                .param("%s %s %s : ID %s with Name %s".formatted(user.getUserAlias(), approved ? "approve" : "reject", type,
+                        id, name))
+                .param(approved ? OLD_LOG_APPROVED : OLD_LOG_REJECTED).param(now).param(now)
+                .update();
     }
 
     private void insert(AdminSessionUser user, AuditAction action, Subject subject, Map<String, Object> changes) {

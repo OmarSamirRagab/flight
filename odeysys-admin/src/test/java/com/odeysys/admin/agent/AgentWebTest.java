@@ -1,8 +1,15 @@
 package com.odeysys.admin.agent;
 
 import com.odeysys.admin.agency.controller.AgencyController;
+import com.odeysys.admin.agency.dto.AgenciesOfBranchesRequest;
+import com.odeysys.admin.agency.dto.AgencyApprovalRequest;
+import com.odeysys.admin.agency.dto.AgencyApprovalResult;
+import com.odeysys.admin.agency.dto.AgencyNameAndCode;
+import com.odeysys.admin.agency.dto.AgencyOption;
 import com.odeysys.admin.agency.dto.AgencyRow;
 import com.odeysys.admin.agency.dto.AgencySearchRequest;
+import com.odeysys.admin.agency.dto.AgencyStaffOption;
+import com.odeysys.admin.agency.service.AgencyApprovalService;
 import com.odeysys.admin.agency.service.AgencyService;
 import com.odeysys.admin.agent.controller.AgentController;
 import com.odeysys.admin.agent.dto.AgentContact;
@@ -10,6 +17,7 @@ import com.odeysys.admin.agent.dto.AgentRow;
 import com.odeysys.admin.agent.repository.AgentRepository.AgentFilter;
 import com.odeysys.admin.agent.service.AgentService;
 import com.odeysys.admin.auth.model.AdminSessionUser;
+import com.odeysys.admin.common.dto.IdName;
 import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
@@ -69,6 +77,9 @@ class AgentWebTest {
     private AgencyService agencyService;
 
     @MockitoBean
+    private AgencyApprovalService approvalService;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -87,6 +98,8 @@ class AgentWebTest {
         mvc.perform(patch("/userManagement2/agent/1")).andExpect(status().isTemporaryRedirect());
         mvc.perform(patch("/userManagement2/agent/1/status")).andExpect(status().isTemporaryRedirect());
         mvc.perform(post("/Admin2/agency/search")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(post("/Admin2/agency/by-branch")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(patch("/Admin2/agency/approveOrReject")).andExpect(status().isTemporaryRedirect());
     }
 
     @Test
@@ -146,5 +159,44 @@ class AgentWebTest {
                         + "\"approvalStatus\":1}],\"total\":1}"));
         mvc.perform(post("/Admin2/agency/search").session(session).contentType(MediaType.APPLICATION_JSON)
                 .content("{}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void agencyDropDowns() throws Exception {
+        when(agencyService.ofBranches(any(), eq(new AgenciesOfBranchesRequest(List.of(101), null)), eq("SortByName"),
+                isNull())).thenReturn(List.of(new AgencyOption(201, "Alpha", "AGN1")));
+        when(agencyService.active(any())).thenReturn(List.of(new AgencyNameAndCode("Alpha", "AGN1")));
+        when(agencyService.staff(any(), eq(List.of(201)))).thenReturn(List.of(new AgencyStaffOption(30, "Mona")));
+        when(agencyService.nameExists(101, "Alpha A", 201)).thenReturn(true);
+        when(agencyService.products()).thenReturn(List.of(new IdName(1, "Flight")));
+        MockHttpSession session = loggedIn();
+        mvc.perform(post("/Admin2/agency/by-branch?sorted=SortByName").session(session)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"branchIds\":[101]}")).andExpect(status().isOk())
+                .andExpect(content().string("[{\"id\":201,\"name\":\"Alpha\",\"code\":\"AGN1\"}]"));
+        mvc.perform(get("/Admin2/agency/agencies").session(session)).andExpect(status().isOk())
+                .andExpect(content().string("[{\"agencyName\":\"Alpha\",\"agencyCode\":\"AGN1\"}]"));
+        mvc.perform(post("/Admin2/agency/staff").session(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"agencyIds\":[201]}")).andExpect(status().isOk())
+                .andExpect(content().string("[{\"userStaffId\":30,\"userStaffName\":\"Mona\"}]"));
+        mvc.perform(get("/Admin2/agency/is-unique-name?branchId=101&agencyName=Alpha A&agencyId=201").session(session))
+                .andExpect(status().isOk()).andExpect(content().string("true"));
+        mvc.perform(get("/Admin2/agency/is-unique-name?agencyName=A").session(session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/Admin2/agency/product-options").session(session)).andExpect(status().isOk())
+                .andExpect(content().string("[{\"id\":1,\"name\":\"Flight\"}]"));
+    }
+
+    @Test
+    void agencyApproval() throws Exception {
+        when(approvalService.approveOrReject(any(), eq(new AgencyApprovalRequest("AGN1", 1, "ok"))))
+                .thenReturn(new AgencyApprovalResult("Agency Approved Successfully!!", true));
+        MockHttpSession session = loggedIn();
+        mvc.perform(patch("/Admin2/agency/approveOrReject").session(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"AGN1\",\"remarks\":\"ok\",\"approvalStatus\":1}")).andExpect(status().isOk())
+                .andExpect(content().string("{\"statusMessage\":\"Agency Approved Successfully!!\",\"success\":true}"));
+        for (String wrong : List.of("{\"code\":\"AGN1\"}", "{\"code\":\"AGN1\",\"approvalStatus\":3}",
+                "{\"approvalStatus\":1}")) {
+            mvc.perform(patch("/Admin2/agency/approveOrReject").session(session).contentType(MediaType.APPLICATION_JSON)
+                    .content(wrong)).andExpect(status().isBadRequest());
+        }
     }
 }

@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum AuditModule {
+    AGENCY(16, "Agency"),
     STAFF(17, "Staff"),
     AGENT(18, "AgentInformation");
 
