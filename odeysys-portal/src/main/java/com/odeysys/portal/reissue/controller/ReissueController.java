@@ -1,10 +1,12 @@
 package com.odeysys.portal.reissue.controller;
 
 import com.odeysys.common.reissue.dto.ReissueEligibilityResponse;
+import com.odeysys.common.reissue.dto.ReissueFareResponse;
 import com.odeysys.common.reissue.dto.ReissueGraph;
 import com.odeysys.common.reissue.dto.ReissueSearchRequest;
 import com.odeysys.common.reissue.model.ReissueActor;
 import com.odeysys.common.reissue.service.ReissueEligibilityService;
+import com.odeysys.common.reissue.service.ReissueHoldService;
 import com.odeysys.common.reissue.service.ReissueSearchService;
 import com.odeysys.common.web.CorrelationIdFilter;
 import com.odeysys.portal.auth.model.PortalSessionUser;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,8 +33,12 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(name = "odeysys.portal.reissue.enabled", havingValue = "true")
 public class ReissueController {
 
+    /** Legacy {@code Constants.HEADER_FLIGHT_TOKEN}: the hold token, as on the booking steps. */
+    static final String FLIGHT_TOKEN_HEADER = "FlightToken";
+
     private final ReissueEligibilityService eligibility;
     private final ReissueSearchService search;
+    private final ReissueHoldService holds;
 
     @GetMapping("/{bookingRef}/eligibility")
     public ReissueEligibilityResponse eligibility(@AuthenticationPrincipal PortalSessionUser user,
@@ -44,6 +51,21 @@ public class ReissueController {
                                               @PathVariable("bookingRef") String bookingRef,
                                               @Valid @RequestBody ReissueSearchRequest request) {
         return search.search(bookingRef, request, actor(user));
+    }
+
+    /** Holds the selected offer; a flagged offer is repriced first. Answers the price and the hold token. */
+    @PostMapping("/{bookingRef}/cache-offer")
+    public ReissueFareResponse.Hold cacheOffer(@AuthenticationPrincipal PortalSessionUser user,
+                                               @PathVariable("bookingRef") String bookingRef,
+                                               @RequestBody ReissueGraph.Graph request) {
+        return holds.cacheOffer(bookingRef, request, actor(user));
+    }
+
+    @GetMapping("/{bookingRef}/fare-confirmation")
+    public ReissueFareResponse.Check fareConfirmation(
+            @AuthenticationPrincipal PortalSessionUser user, @PathVariable("bookingRef") String bookingRef,
+            @RequestHeader(FLIGHT_TOKEN_HEADER) String flightToken) {
+        return holds.fareConfirmation(bookingRef, flightToken, actor(user));
     }
 
     static ReissueActor actor(PortalSessionUser user) {

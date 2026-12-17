@@ -17,6 +17,7 @@ import com.odeysys.common.reissue.client.CoreServiceReissueClient;
 import com.odeysys.common.reissue.dto.ReissueGraph;
 import com.odeysys.common.reissue.dto.ReissueSearchRequest;
 import com.odeysys.common.reissue.dto.ReissueSearchRequest.Route;
+import com.odeysys.common.reissue.repository.ReissueHoldStore;
 import com.odeysys.common.reissue.repository.ReissueRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,9 +87,10 @@ class ReissueSearchServiceTest {
     private final QuoteSigner signer = new QuoteSigner("test-secret", Duration.ofMinutes(20));
     private final ReissueSearchMetadata metadata = new ReissueSearchMetadata(signer, JSON);
     private final ReissueSession session = new ReissueSession(signer);
+    private final ReissueHoldStore store = mock(ReissueHoldStore.class);
     private final ReissueSearchService service = new ReissueSearchService(guards, metadata,
             new CoreServiceReissueClient(JSON), new ReissueOfferMapper(rates, repository, pricingData),
-            new ReissuePricer(rules), session);
+            new ReissuePricer(rules), session, store);
     private ReissueServer server;
 
     @BeforeEach

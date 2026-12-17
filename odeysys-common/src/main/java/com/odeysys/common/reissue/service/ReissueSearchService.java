@@ -15,6 +15,7 @@ import com.odeysys.common.reissue.dto.ReissueGraph.SearchResponse;
 import com.odeysys.common.reissue.dto.ReissueSearchRequest;
 import com.odeysys.common.reissue.model.ReissueActor;
 import com.odeysys.common.reissue.model.ReissueBooking;
+import com.odeysys.common.reissue.repository.ReissueHoldStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ public class ReissueSearchService {
     private final ReissueOfferMapper mapper;
     private final ReissuePricer pricer;
     private final ReissueSession session;
+    private final ReissueHoldStore store;
 
     public SearchResponse search(String bookingRef, ReissueSearchRequest request, ReissueActor actor) {
         log.info("[ReissueSearchService][search] booking={} user={} start", bookingRef, actor.userId());
@@ -92,6 +94,8 @@ public class ReissueSearchService {
                     : offer.withMetadata(session.sign(offer.metadata(), bookingRef,
                     ReissuePricer.fareMeta(offer.reissuePricing()), expiresAt))));
             graph = graph.withOffers(signed);
+            // Cache-offer holds the offer as priced here, not the copy the browser sends back.
+            store.saveSearch(bookingRef, actor.userId(), graph, limit);
         }
         log.info("[ReissueSearchService][search] booking={} outcome={}", bookingRef,
                 graph.offers().isEmpty() ? "NO_OFFERS" : "OFFERS:" + graph.offers().size());
