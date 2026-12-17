@@ -20,8 +20,8 @@ import java.util.List;
 
 /**
  * Admin login, logout, logged-in user and menu rights; same paths and bodies as legacy {@code LoginControllerV2}.
- * The password-recovery endpoints of that controller (checkCredentials, resetPassword, resetPasswordDetails) and
- * the legacy JSP leftovers ({@code /Admin2/{error}}, {@code /userRoles}) are not ported yet.
+ * Its password-recovery endpoints are in {@link AdminPasswordController}; the legacy JSP leftovers
+ * ({@code /Admin2/{error}}, {@code /userRoles}) are not ported.
  */
 @RestController
 @RequestMapping("/Admin2")

@@ -20,6 +20,7 @@ public class PasswordPolicy {
     public static final String MIN_LENGTH = "MIN_LENGTH";
     public static final String MAX_LENGTH = "MAX_LENGTH";
     public static final String SAME_AS_OLD = "Old password and new password should not be same";
+    public static final String NOT_SAME_AS_CONFIRMATION = "New password does not match confirmation password.";
 
     private static final Pattern LOWER = Pattern.compile("[a-z]");
     private static final Pattern UPPER = Pattern.compile("[A-Z]");
@@ -43,10 +44,23 @@ public class PasswordPolicy {
      * @return the first rule broken, or empty when the password is acceptable
      */
     public Optional<String> check(String newPassword, String currentHash) {
+        return check(newPassword, newPassword, currentHash);
+    }
+
+    /**
+     * Same rules with the legacy confirmation check (second, after the length), for the forms that send a
+     * confirmation (admin change and reset password).
+     *
+     * @param confirmation the repeated password; must equal {@code newPassword}
+     */
+    public Optional<String> check(String newPassword, String confirmation, String currentHash) {
         Lengths lengths = lengths();
         if (newPassword == null || newPassword.length() < lengths.minLength() || newPassword.length() > lengths.maxLength()) {
             return Optional.of(String.format("Password length must be between %d and %d",
                     lengths.minLength(), lengths.maxLength()));
+        }
+        if (!newPassword.equals(confirmation)) {
+            return Optional.of(NOT_SAME_AS_CONFIRMATION);
         }
         if (currentHash != null && (newPassword.equals(currentHash) || matches(newPassword, currentHash))) {
             return Optional.of(SAME_AS_OLD);

@@ -51,6 +51,14 @@ spring:
       force: true
 
 odeysys:
+  admin:
+    # Public admin frontend URL: reset-password links point to <frontend-url>/auth/reset and the e-mail images to
+    # <frontend-url>/static/images/ (legacy took the host from the Referer header).
+    frontend-url: ${ADMIN_FRONTEND_URL}
+    mail:
+      from-address: ${MAIL_FROM_ADDRESS}                  # legacy smtp.userName
+      admin-contact-no: ${MAIL_ADMIN_CONTACT_NO:}          # legacy odeysys.admin.contact
+      admin-contact-email: ${MAIL_ADMIN_CONTACT_EMAIL:}    # legacy odeysys.admin.emailid
   security:
     login-attempts:
       # Must equal the legacy odeysys.loginattemp.* values of the environment (the counter in Redis is shared with

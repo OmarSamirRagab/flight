@@ -40,6 +40,14 @@ class PasswordPolicyTest {
     }
 
     @Test
+    void confirmationIsCheckedRightAfterTheLength() {
+        assertThat(policy.check("Ab1!", "other", null)).contains("Password length must be between 8 and 16");
+        assertThat(policy.check("Abcdef1!", "Abcdef1?", ENCODER.encode("Abcdef1!")))
+                .contains("New password does not match confirmation password.");
+        assertThat(policy.check("Abcdef1!", "Abcdef1!", null)).isEmpty();
+    }
+
+    @Test
     void refusesTheCurrentPassword() {
         assertThat(policy.check("Abcdef1!", ENCODER.encode("Abcdef1!")))
                 .contains("Old password and new password should not be same");

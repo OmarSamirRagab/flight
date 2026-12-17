@@ -9,7 +9,7 @@ import com.odeysys.common.user.service.UserPasswordService;
 import com.odeysys.portal.auth.dto.ChangeExpiredPasswordRequest;
 import com.odeysys.portal.auth.dto.ChangePasswordRequest;
 import com.odeysys.portal.auth.dto.MessageResponse;
-import com.odeysys.portal.auth.dto.PasswordSettings;
+import com.odeysys.common.security.password.PasswordSettings;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;

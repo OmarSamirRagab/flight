@@ -151,9 +151,11 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 |---|---|
 | Login (`/Admin2`) | `POST loginAction`, `GET logout`, `GET userDetails`, `GET userRolePermission` |
 | OTP step (`/Admin2/otp`) | `POST send`, `POST verify`, `POST resend` (switch: `TT_TS_SETTINGS` `OTP_ADMIN_STATUS`, not the portal's `OTP_STATUS`) |
+| Passwords | `POST /Admin2/changePassword/`, `POST /Admin2/expirePassword`, `GET /Admin2/checkCredentials`, `POST /Admin2/resetPassword`, `POST /Admin2/resetPasswordDetails`, `GET /settings/password` |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
-legacy), `NDC_MESSAGING_*` and `ALLOWED_ORIGINS` (the admin frontend's origins) as the portal; see
+legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
+origins) as the portal, plus `ADMIN_FRONTEND_URL` (reset links and e-mail images); see
 `odeysys-admin/src/main/resources/application.yml`.
 
 Differences from legacy: a refused login is 401 and an expired password 403 with the `ApiError` body (as legacy
@@ -161,10 +163,13 @@ master); an unexpected error during login is a 500 (legacy answered 200 without 
 from the session that passed the password; on success `viewForm` is always `redirect:/Dashboard/dashboard` (legacy
 used the user's first menu tab; the frontend does not read it); a menu id returned twice no longer fails
 `userRolePermission`; the user lookup binds the name as a parameter (legacy concatenated it into the query).
+Passwords: change-password acts only on the logged-in user (legacy trusted the body's `userId`); the expired-password
+change needs the session whose login answered "expired" (legacy kept the plaintext password in the session, and
+failed with a 500 without it; now 401) and also records the password history; reset links use `ADMIN_FRONTEND_URL`
+(legacy: the Referer header); a reset checks the link before the password rules and closes every open link.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
 packages need beans only the portal provides. Add a package there when an admin feature needs it.
 
-Not ported yet: password recovery and change (`checkCredentials`, `resetPassword`, `resetPasswordDetails`,
-`expirePassword`, `changePassword/`, `/settings/password`), the legacy JSP leftovers (`/Admin2/{error}`,
-`/Admin2/userRoles`) and every other admin feature.
+Not ported yet: the legacy JSP leftovers (`/Admin2/{error}`, `/Admin2/userRoles`), `GET /settings/{actionKey}` and
+every other admin feature.
