@@ -10,6 +10,7 @@ import com.odeysys.admin.agency.dto.AgencyRow;
 import com.odeysys.admin.agency.dto.AgencySearchRequest;
 import com.odeysys.admin.agency.dto.AgencyStaffOption;
 import com.odeysys.admin.agency.service.AgencyApprovalService;
+import com.odeysys.admin.agency.service.AgencyDetailsService;
 import com.odeysys.admin.agency.service.AgencyService;
 import com.odeysys.admin.agent.controller.AgentController;
 import com.odeysys.admin.agent.dto.AgentContact;
@@ -22,6 +23,7 @@ import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
 import com.odeysys.common.error.exception.ConflictException;
+import com.odeysys.common.error.exception.NotFoundException;
 import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
@@ -78,6 +80,9 @@ class AgentWebTest {
 
     @MockitoBean
     private AgencyApprovalService approvalService;
+
+    @MockitoBean
+    private AgencyDetailsService detailsService;
 
     @MockitoBean
     private UserRepository userRepository;
@@ -183,6 +188,14 @@ class AgentWebTest {
         mvc.perform(get("/Admin2/agency/is-unique-name?agencyName=A").session(session)).andExpect(status().isBadRequest());
         mvc.perform(get("/Admin2/agency/product-options").session(session)).andExpect(status().isOk())
                 .andExpect(content().string("[{\"id\":1,\"name\":\"Flight\"}]"));
+    }
+
+    @Test
+    void unknownAgency() throws Exception {
+        when(detailsService.get(any(), eq(7))).thenThrow(new NotFoundException("Agency with id 7 not found."));
+        mvc.perform(get("/Admin2/agency/7")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(get("/Admin2/agency/7").session(loggedIn())).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Agency with id 7 not found."));
     }
 
     @Test

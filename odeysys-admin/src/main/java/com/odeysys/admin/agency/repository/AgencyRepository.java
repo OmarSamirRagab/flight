@@ -136,7 +136,7 @@ public class AgencyRepository {
         return where.toString();
     }
 
-    private static void appendScope(StringBuilder where, AgencyScope scope, List<Object> params) {
+    static void appendScope(StringBuilder where, AgencyScope scope, List<Object> params) {
         if (scope.branchesOfUserId() != null) {
             where.append(" AND g.PARENT_GROUP IN (SELECT own.GROUP_ID FROM TT_GROUP_USER_MAPPING own WHERE own.USER_ID = ?)");
             params.add(scope.branchesOfUserId());

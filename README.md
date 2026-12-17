@@ -158,7 +158,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Drop-downs of the staff pages | `GET /Admin2/lookup/userTypeList`, `GET /Admin2/lookup/userRoles`, `GET /Admin2/operatingCountry`, `GET /Master2/Branch/lookup/branches`, `POST /Master2/Branch/operatingCountry` |
 | User lock (`/Admin2/UserLockManager`) | `GET checkStatus?id`, `PATCH unlockUser?id` (staff and agents) |
 | Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
-| Agencies (`/Admin2/agency`) | `POST search`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`; reading, adding and changing one agency is not ported yet |
+| Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`; adding and changing an agency is not ported yet |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
@@ -207,7 +207,9 @@ copy the portal shows (`TT_TS_AGENT_STAFF`, legacy left it old). Only a super ad
 The agency drop-downs follow the same branch rule (legacy: any branch id that was sent). `approveOrReject` answers 404 for
 an unknown agency and an error when it fails (legacy 200 with `success: false`, which the frontend shows as a success);
 the agency, its owner's login, the default classification "C" and both audit logs are one transaction, the e-mail follows
-it; an agency that already has a classification keeps it (legacy added "C" beside it).
+it; an agency that already has a classification keeps it (legacy added "C" beside it). `GET {id}` is 404 for an unknown
+agency (legacy 200 with every field null) and only reads: auto-reissue accounts that are no longer valid are left out
+(legacy also deleted them); payment options, contacts and accounts come in their stored order.
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
