@@ -74,6 +74,19 @@ public final class LegacyXls {
         return this;
     }
 
+    /** Title alone in cell {@code firstColumn} of the first row, centered and merged up to {@code lastColumn}; no blank row. */
+    public LegacyXls mergedTitle(int firstColumn, int lastColumn, String title) {
+        Row row = sheet.createRow(nextRow++);
+        Cell cell = row.createCell(firstColumn);
+        cell.setCellValue(title);
+        CellStyle centered = workbook.createCellStyle();
+        centered.cloneStyleFrom(titleStyle);
+        centered.setAlignment(HorizontalAlignment.CENTER);
+        cell.setCellStyle(centered);
+        sheet.addMergedRegion(new CellRangeAddress(0, 0, firstColumn, lastColumn));
+        return this;
+    }
+
     public LegacyXls header(List<String> headers) {
         return header(headers, headerStyle);
     }

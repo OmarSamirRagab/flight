@@ -312,6 +312,13 @@ them); `total` is the number of rows (legacy counted with another query, which c
 (legacy reused the previous row's amount or failed with 500); an unknown currency gives a null currency name (legacy
 500); the spreadsheet is written when there is nothing (legacy 500). Paged in memory as legacy; ids restart at 1 on
 each page, as legacy.
+PNR import history (`POST /Admin2/pnrHistoryReport`, `POST /Admin2/downloadPnrHistoryReportTest`): legacy's view
+`RV_PNRIMPORT_HISTORY` with legacy's three filters (the chosen agencies whatever the branches, -11 the active approved
+agencies of the branches, none the branches' own imports; same counts on MySQL), every value bound. Differences: scoped
+like the other reports (legacy read no user); newest first (legacy had no order); no branch gives no rows (legacy: 500
+on search, the whole view in the spreadsheet); no rows without a size is an empty list (legacy 500); a missing PCC is
+null (legacy 500); a day that does not exist is 400. As legacy, without both a page and a size above 0 every import is
+listed, and the sheet holds text cells only.
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

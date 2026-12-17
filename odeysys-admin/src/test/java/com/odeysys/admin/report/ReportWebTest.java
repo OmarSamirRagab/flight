@@ -2,10 +2,13 @@ package com.odeysys.admin.report;
 
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.config.SecurityConfig;
+import com.odeysys.admin.report.controller.PnrHistoryController;
 import com.odeysys.admin.report.controller.ReportController;
 import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.AgencyWalletRow;
 import com.odeysys.admin.report.dto.FinanceReportRow;
+import com.odeysys.admin.report.dto.PnrHistoryRow;
+import com.odeysys.admin.report.service.PnrHistoryService;
 import com.odeysys.admin.report.service.AgencyWalletService;
 import com.odeysys.admin.report.service.FinanceReportService;
 import com.odeysys.admin.report.dto.BookingReportRequest;
@@ -72,7 +75,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The report calls exactly as the report pages of the frontend send them. */
-@WebMvcTest(controllers = ReportController.class, properties = {
+@WebMvcTest(controllers = {ReportController.class, PnrHistoryController.class}, properties = {
         "odeysys.web.allowed-origins=https://admin.example",
         "odeysys.web.correlation-header=X-Correlation-Id",
         "odeysys.security.login-attempts.max-attempts=5",
@@ -127,6 +130,9 @@ class ReportWebTest {
     private AgencyWalletService wallets;
 
     @MockitoBean
+    private PnrHistoryService pnrHistory;
+
+    @MockitoBean
     private AgencyCategoryService categories;
 
     @MockitoBean
@@ -160,6 +166,8 @@ class ReportWebTest {
         mvc.perform(get(PATH + "/daily-sales-report?branchId=10&invoiceFromDate=2026-01-01&invoiceToDate=2026-01-31"))
                 .andExpect(status().isTemporaryRedirect());
         mvc.perform(get(PATH + "/agency-assigment?agencyCode=AGN11")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(json(post("/Admin2/pnrHistoryReport"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
+        mvc.perform(json(post("/Admin2/downloadPnrHistoryReportTest"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
     }
 
     @Test
@@ -454,5 +462,24 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/download-agency-wallet-report-excel"), body).session(session))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"Wallet_Report.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsThePnrHistory() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = "{\"branchIds\":[10],\"agencyIds\":[],\"invoiceFromDate\":\"2026-01-01\",\"invoiceToDate\":\"2026-01-31\"}";
+        when(pnrHistory.search(any(), any(), eq(1), eq(10))).thenReturn(new PaginatedResponse<>(List.of(new PnrHistoryRow(
+                "Cairo", null, null, "Sara", "P4", "Sabre", "2026-01-31 23:59:59.0", 18, null)), 1));
+        mvc.perform(json(post("/Admin2/pnrHistoryReport?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"branchName\":\"Cairo\",\"agencyCode\":null,"
+                        + "\"agencyName\":null,\"agentName\":\"Sara\",\"spPnr\":\"P4\",\"supplierName\":\"Sabre\","
+                        + "\"importDate\":\"2026-01-31 23:59:59.0\",\"pccId\":18,\"officeId\":null}],\"total\":1}"));
+        mvc.perform(json(post("/Admin2/pnrHistoryReport"), "{\"branchIds\":[10],\"invoiceFromDate\":\"01-01-2026\","
+                + "\"invoiceToDate\":\"2026-01-31\"}").session(session)).andExpect(status().isBadRequest());
+        when(pnrHistory.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post("/Admin2/downloadPnrHistoryReportTest"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"download.xls\""));
     }
 }
