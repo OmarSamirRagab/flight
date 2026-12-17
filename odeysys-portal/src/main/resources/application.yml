@@ -54,6 +54,9 @@ odeysys:
   flight:
     search:
       enabled: ${ODEYSYS_FLIGHT_SEARCH_ENABLED:true}
+  galileo:
+    # Travelport Universal API base URL of the command console (legacy galileo.native.command.url).
+    native-command-url: ${GALILEO_NATIVE_COMMAND_URL:}
   portal:
     # Legacy booking.ref.pref: prefix of top-up references and payment transaction ids.
     booking-ref-prefix: ${BOOKING_REF_PREFIX}
@@ -84,6 +87,9 @@ odeysys:
     # POST /v2/bookingDetails2/sendMailWithDocument, ...Voucher and sendMailWithFinancialDocument: they send e-mail.
     document-mail:
       enabled: ${DOCUMENT_MAIL_ENABLED:false}
+    # /v2/native-command/*: a Galileo terminal for agents; a command can change bookings.
+    native-command:
+      enabled: ${NATIVE_COMMAND_ENABLED:false}
     # Public frontend URL; reset-password links point to <frontend-url>/auth/reset.
     frontend-url: ${PORTAL_FRONTEND_URL}
     # Where the e-mail templates load /static/images/* from (legacy: the portal WAR itself).
