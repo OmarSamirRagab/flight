@@ -1,4 +1,4 @@
-package com.odeysys.portal.auth.dto;
+package com.odeysys.common.otp.dto;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import jakarta.validation.constraints.Min;
@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 /**
- * Body of {@code /v2/auth/otp/verify} (and answer of send); same fields, order and validation as legacy
+ * Body of {@code /v2/auth/otp/verify} and {@code /Admin2/otp/verify} (and answer of send); same fields, order and validation as legacy
  * {@code OtpVerifyDTO}. Legacy serialised nulls, so this does too.
  */
 @JsonPropertyOrder({"userID", "otp", "userDeviceFingerPrint", "isLocked", "isExceededResend", "otpLength",

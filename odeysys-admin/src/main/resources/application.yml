@@ -1,0 +1,97 @@
+# Odeysys admin app. No secrets in this file: every credential comes from an environment variable.
+# Local overrides go in application-local.yml (git-ignored); run with SPRING_PROFILES_ACTIVE=local.
+
+server:
+  port: ${PORT:8081}
+  servlet:
+    # Same context path as the legacy odeysysadmin WAR, so the frontend URLs do not change.
+    context-path: /odeysysadmin
+    session:
+      timeout: 30m            # legacy web.xml <session-timeout>30</session-timeout>
+      cookie:
+        name: JSESSIONID
+        http-only: true
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
+
+spring:
+  application:
+    name: odeysys-admin
+  threads:
+    virtual:
+      enabled: true           # Java 21 virtual threads for request handling
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The legacy repo owns the schema (Flyway in common-odeysys). This app only checks its entities match it.
+      ddl-auto: validate
+      naming:
+        # Legacy tables/columns are named explicitly (@Table/@Column); use those names exactly.
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 5s
+  servlet:
+    multipart:
+      max-file-size: 50MB     # legacy web.xml <max-file-size>52428800</max-file-size>
+      max-request-size: 50MB
+    encoding:
+      charset: UTF-8
+      force: true
+
+odeysys:
+  security:
+    login-attempts:
+      # Must equal the legacy odeysys.loginattemp.* values of the environment (the counter in Redis is shared with
+      # the portal and the legacy apps).
+      max-attempts: ${LOGIN_MAX_ATTEMPTS}
+      lock-time: ${LOGIN_LOCK_TIME}
+      lock-unit: ${LOGIN_LOCK_UNIT}   # a java.util.concurrent.TimeUnit name, e.g. MINUTES
+  messaging:
+    # NDC Messaging service used for OTP SMS / WhatsApp / e-mail (legacy NDC.messaging.url, client.id, api.key, accept).
+    url: ${NDC_MESSAGING_URL}
+    recipients-url: ${NDC_MESSAGING_RECIPIENTS_URL}   # legacy NDC.messaging.url.recipients (system e-mails)
+    client-id: ${NDC_MESSAGING_CLIENT_ID}
+    api-key: ${NDC_MESSAGING_API_KEY}
+    accept: ${NDC_MESSAGING_ACCEPT:application/json}
+  web:
+    # Comma-separated admin frontend origins, like the legacy "allowed.origins" property.
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200}
+    correlation-header: ${CORRELATION_HEADER:X-Correlation-Id}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# Swagger UI (/odeysysadmin/swagger-ui.html) and the OpenAPI document (/odeysysadmin/v3/api-docs).
+# Off by default so production does not publish the API map; turn on with SWAGGER_ENABLED=true (test/UAT, local).
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+    operations-sorter: alpha
+    tags-sorter: alpha
+    with-credentials: true
+  default-produces-media-type: application/json
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "

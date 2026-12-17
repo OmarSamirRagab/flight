@@ -23,7 +23,7 @@
         <!-- Direct GDS suppliers (Galileo, Sabre, Amadeus, AirBlue). Removable: delete the module and its pom lines. -->
         <module>odeysys-gds</module>
         <module>odeysys-portal</module>
-        <!-- <module>odeysys-admin</module>  added later, same pattern as odeysys-portal -->
+        <module>odeysys-admin</module>
     </modules>
 
     <properties>

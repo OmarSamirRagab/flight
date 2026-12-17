@@ -66,6 +66,17 @@ public class User {
     @Column(name = "DISABLE_SIGNIN")
     private int disableSignIn;
 
+    @Column(name = "APPROVAL_ID")
+    private Integer approvalId;
+
+    /** 1 = the user may import PNRs. */
+    @Column(name = "IMPORT_PNR")
+    private Integer importPnr;
+
+    /** Admin login ignores users with scope type 1 (nullable column). */
+    @Column(name = "USER_SCOPE_TYPE")
+    private Integer userScopeType;
+
     @Column(name = "LAST_MOD_TIME")
     private LocalDateTime lastModifiedDate;
 

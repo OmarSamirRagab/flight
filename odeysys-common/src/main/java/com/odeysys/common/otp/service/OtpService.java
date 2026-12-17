@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 public class OtpService {
 
     static final String OTP_STATUS = "OTP_STATUS";
+    static final String OTP_ADMIN_STATUS = "OTP_ADMIN_STATUS";
     static final String OTP_LENGTH = "OTP_LENGTH";
     static final String OTP_VALIDATION_TIME = "OTP_VALIDATION_TIME";
     static final String OTP_MAX_RESENDS = "OTP_MAX_RESENDS";
@@ -58,8 +59,14 @@ public class OtpService {
 
     // ---------------------------------------------------------------- settings
 
+    /** OTP for agents (portal login). */
     public boolean isEnabled() {
         return settings.getValue(OTP_STATUS).map("1"::equals).orElse(false);
+    }
+
+    /** OTP for admin users (admin login); legacy {@code otpAdminIsEnabled}. */
+    public boolean isAdminEnabled() {
+        return settings.getValue(OTP_ADMIN_STATUS).map("1"::equals).orElse(false);
     }
 
     public int otpLength() {

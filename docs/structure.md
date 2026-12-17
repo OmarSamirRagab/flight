@@ -29,4 +29,4 @@ Modules
 
 - `odeysys-common`: shared features (`flight`, `otp`, `user`, `messaging`, `settings`, ...) and infrastructure.
 - `odeysys-portal`: the agent portal's features; it depends on `odeysys-common`.
-- `odeysys-admin` (later): the same layout.
+- `odeysys-admin`: the admin app's features, same layout; it depends on `odeysys-common`.

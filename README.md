@@ -10,7 +10,7 @@ Package layout and rules (controller / dto / service / repository / model / enum
 
 ```
 odeysys-boot/                    parent POM (spring-boot-starter-parent 4.0.7, Java 21)
-├── odeysys-common/              shared jar: used by portal now and by admin later
+├── odeysys-common/              shared jar: used by portal and admin
 │   └── com.odeysys.common
 │       ├── config/              cross-app Spring config (Jackson legacy compatibility, ...)
 │       ├── error/               ApiError body, ErrorCode, AppException hierarchy, GlobalApiExceptionHandler
@@ -19,12 +19,14 @@ odeysys-boot/                    parent POM (spring-boot-starter-parent 4.0.7, J
 │       ├── web/                 servlet filters (correlation id, ...)
 │       └── <domain>/            business domains: entity/, repository/, service/, dto/
 │                                (e.g. user, agency, booking): logic used by portal AND admin lives here
-└── odeysys-portal/              Spring Boot app, context path /odeysysportal (same as legacy WAR)
-    └── com.odeysys.portal
-        ├── PortalApplication
-        ├── config/              portal-only config (security filter chain, CORS, ...)
-        └── <feature>/           controller/, service/, dto/: one package per feature, mirroring the legacy
-                                 com.tt.odeysysportal.v2.<feature> REST controllers
+├── odeysys-portal/              Spring Boot app, context path /odeysysportal (same as legacy WAR)
+│   └── com.odeysys.portal
+│       ├── PortalApplication
+│       ├── config/              portal-only config (security filter chain, CORS, ...)
+│       └── <feature>/           controller/, service/, dto/: one package per feature, mirroring the legacy
+│                                com.tt.odeysysportal.v2.<feature> REST controllers
+└── odeysys-admin/               Spring Boot app, context path /odeysysadmin (same as legacy WAR), same layout
+                                 under com.odeysys.admin
 ```
 
 Rules of thumb:
@@ -49,6 +51,7 @@ Requirements: JDK 21+ and Maven 3.6.3+.
 ```bash
 mvn clean verify                                  # build + tests
 java -jar odeysys-portal/target/odeysysportal.jar # with the environment below
+java -jar odeysys-admin/target/odeysysadmin.jar   # admin app (default port 8081), see "Admin app" below
 ```
 
 | Variable | Meaning |
@@ -140,9 +143,28 @@ Flight search settings (environment variables; defaults in code): `ODEYSYS_FLIGH
 - **Error body `data`.** `ApiError` now carries legacy's `data` (left out when null, never on a 5xx); only the failed booking fills it so far.
 - **Flights not ported yet:** booking, itinerary, reissue, refund, import/transfer PNR, native command, `myQuotes` list and `v2/quotation` (they need the flight model and the rewritten connectors, see `docs/flight-connectors.md`).
 
-## Adding the admin app later
+## Admin app (odeysys-admin)
 
-1. Copy `odeysys-portal` to `odeysys-admin`, rename the package to `com.odeysys.admin`, set
-   `server.servlet.context-path: /odeysysadmin` and `finalName` `odeysysadmin`.
-2. Uncomment `<module>odeysys-admin</module>` in the parent `pom.xml`.
-3. Reuse `odeysys-common` services; only controllers and admin-only config go in the admin module.
+Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
+
+| Area | Endpoints |
+|---|---|
+| Login (`/Admin2`) | `POST loginAction`, `GET logout`, `GET userDetails`, `GET userRolePermission` |
+| OTP step (`/Admin2/otp`) | `POST send`, `POST verify`, `POST resend` (switch: `TT_TS_SETTINGS` `OTP_ADMIN_STATUS`, not the portal's `OTP_STATUS`) |
+
+Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
+legacy), `NDC_MESSAGING_*` and `ALLOWED_ORIGINS` (the admin frontend's origins) as the portal; see
+`odeysys-admin/src/main/resources/application.yml`.
+
+Differences from legacy: a refused login is 401 and an expired password 403 with the `ApiError` body (as legacy
+master); an unexpected error during login is a 500 (legacy answered 200 without logging in); the OTP calls must come
+from the session that passed the password; on success `viewForm` is always `redirect:/Dashboard/dashboard` (legacy
+used the user's first menu tab; the frontend does not read it); a menu id returned twice no longer fails
+`userRolePermission`; the user lookup binds the name as a parameter (legacy concatenated it into the query).
+
+The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
+packages need beans only the portal provides. Add a package there when an admin feature needs it.
+
+Not ported yet: password recovery and change (`checkCredentials`, `resetPassword`, `resetPasswordDetails`,
+`expirePassword`, `changePassword/`, `/settings/password`), the legacy JSP leftovers (`/Admin2/{error}`,
+`/Admin2/userRoles`) and every other admin feature.
