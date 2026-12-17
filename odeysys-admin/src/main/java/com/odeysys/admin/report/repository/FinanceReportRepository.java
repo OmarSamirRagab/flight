@@ -51,19 +51,6 @@ public class FinanceReportRepository {
     public record Result(List<Object[]> rows, long total, List<String> categories) {
     }
 
-    /** Organization codes of the groups of the given type (2 branch, 3 agency), ordered. */
-    public List<String> findCodes(List<Integer> groupIds, int organizationType) {
-        if (groupIds.isEmpty()) {
-            return List.of();
-        }
-        List<Object> params = new ArrayList<>(groupIds);
-        params.add(organizationType);
-        return jdbc.sql("SELECT ORGANIZATION_ID FROM TT_ORGANIZATION WHERE GROUP_ID IN ("
-                        + String.join(", ", groupIds.stream().map(id -> "?").toList())
-                        + ") AND ORGANIZATION_TYPE = ? ORDER BY ORGANIZATION_ID")
-                .params(params).query(String.class).list();
-    }
-
     public Result run(Call call) {
         return template.execute((ConnectionCallback<Result>) connection -> {
             try (CallableStatement statement = connection.prepareCall(

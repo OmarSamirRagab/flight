@@ -4,7 +4,9 @@ import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.report.controller.ReportController;
 import com.odeysys.admin.report.dto.AgencyCategory;
+import com.odeysys.admin.report.dto.AgencyWalletRow;
 import com.odeysys.admin.report.dto.FinanceReportRow;
+import com.odeysys.admin.report.service.AgencyWalletService;
 import com.odeysys.admin.report.service.FinanceReportService;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
@@ -122,6 +124,9 @@ class ReportWebTest {
     private FinanceReportService finance;
 
     @MockitoBean
+    private AgencyWalletService wallets;
+
+    @MockitoBean
     private AgencyCategoryService categories;
 
     @MockitoBean
@@ -145,7 +150,7 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
-                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport", "/transfer-pnr", "/transfer-pnr/export", "/financeReport", "/downloadFinanceReport")) {
+                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport", "/transfer-pnr", "/transfer-pnr/export", "/financeReport", "/downloadFinanceReport", "/agency-wallet", "/download-agency-wallet-report-excel")) {
             mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         }
         mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
@@ -424,5 +429,30 @@ class ReportWebTest {
                 + "\"toDate\":\"2026-01-31\"}").session(session)).andExpect(status().isBadRequest());
         mvc.perform(json(post(PATH + "/downloadFinanceReport"), body).session(session)).andExpect(status().isOk());
         verify(finance).download(any(), any(), any());
+    }
+
+    @Test
+    void searchesAndDownloadsTheAgencyWallets() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = "{\"branchIds\":[10],\"agencyIds\":[-11],\"currencyId\":1,\"showOutStanding\":false}";
+        when(wallets.search(any(), any(), eq(1), eq(10))).thenReturn(new PaginatedResponse<>(List.of(new AgencyWalletRow(1,
+                "Cairo", "Nile", "EGP", 1.0, "AGN11", false, new java.math.BigDecimal("1000.000"),
+                new java.math.BigDecimal("250.500"), 12, 30, new java.math.BigDecimal("100.000"),
+                new java.math.BigDecimal("5.000"), new java.math.BigDecimal("-145.500"), "2026-01-10 10:22:33.0", null,
+                "Egypt", null, "Nasr City")), 3));
+        mvc.perform(json(post(PATH + "/agency-wallet?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"id\":1,\"branchName\":\"Cairo\",\"agentName\":\"Nile\","
+                        + "\"currencyName\":\"EGP\",\"rateOfExchange\":1.0,\"organizationCode\":\"AGN11\",\"isBlocked\":false,"
+                        + "\"creditLimit\":1000.000,\"outStandingBalance\":250.500,\"daysOutStanding\":12,\"creditTerms\":30,"
+                        + "\"topUpBalance\":100.000,\"pendingTopUp\":5.000,\"netAmount\":-145.500,"
+                        + "\"firstTransactionDate\":\"2026-01-10 10:22:33.0\",\"lastTransactionDate\":null,"
+                        + "\"countryName\":\"Egypt\",\"stateName\":null,\"cityName\":\"Nasr City\"}],\"total\":3}"));
+        mvc.perform(json(post(PATH + "/agency-wallet"), "{\"branchIds\":[10]}").session(session))
+                .andExpect(status().isBadRequest());
+        when(wallets.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/download-agency-wallet-report-excel"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Wallet_Report.xls\""));
     }
 }

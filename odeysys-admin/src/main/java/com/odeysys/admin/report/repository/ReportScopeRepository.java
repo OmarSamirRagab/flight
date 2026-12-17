@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -29,5 +30,18 @@ public class ReportScopeRepository {
                         + " WHERE o.ORGANIZATION_TYPE = 3 AND g.PARENT_GROUP IN ("
                         + String.join(", ", Collections.nCopies(branchIds.size(), "?")) + ")")
                 .params(List.copyOf(branchIds)).query(Integer.class).list();
+    }
+
+    /** Organization codes of the groups of the given type (2 branch, 3 agency), ordered. */
+    public List<String> findOrganizationCodes(List<Integer> groupIds, int organizationType) {
+        if (groupIds.isEmpty()) {
+            return List.of();
+        }
+        List<Object> params = new ArrayList<>(groupIds);
+        params.add(organizationType);
+        return jdbc.sql("SELECT ORGANIZATION_ID FROM TT_ORGANIZATION WHERE GROUP_ID IN ("
+                        + String.join(", ", groupIds.stream().map(id -> "?").toList())
+                        + ") AND ORGANIZATION_TYPE = ? ORDER BY ORGANIZATION_ID")
+                .params(params).query(String.class).list();
     }
 }

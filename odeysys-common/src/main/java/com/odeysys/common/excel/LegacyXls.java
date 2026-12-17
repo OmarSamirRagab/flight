@@ -15,6 +15,7 @@ import org.apache.poi.ss.util.CellRangeAddress;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -27,6 +28,7 @@ public final class LegacyXls {
     private final Sheet sheet;
     private final CellStyle titleStyle;
     private final CellStyle headerStyle;
+    private CellStyle dateStyle;
     private int nextRow;
 
     public LegacyXls(String sheetName, int defaultColumnWidth) {
@@ -91,7 +93,10 @@ public final class LegacyXls {
         return this;
     }
 
-    /** A data row: Numbers become numeric cells, everything else text (null = empty). */
+    /**
+     * A data row: Numbers become numeric cells, times date cells shown "d/m/yy h:mm", everything else text (null =
+     * empty).
+     */
     public LegacyXls row(List<?> values) {
         Row row = sheet.createRow(nextRow++);
         for (int i = 0; i < values.size(); i++) {
@@ -99,11 +104,33 @@ public final class LegacyXls {
             Cell cell = row.createCell(i);
             if (value instanceof Number number) {
                 cell.setCellValue(number.doubleValue());
+            } else if (value instanceof LocalDateTime time) {
+                cell.setCellValue(time);
+                cell.setCellStyle(dateStyle());
             } else if (value != null) {
                 cell.setCellValue(value.toString());
             }
         }
         return this;
+    }
+
+    /** A closing row of {@code width} empty cells in title style. */
+    public LegacyXls closingRow(int width) {
+        Row row = sheet.createRow(nextRow++);
+        for (int i = 0; i < width; i++) {
+            Cell cell = row.createCell(i);
+            cell.setCellValue("");
+            cell.setCellStyle(titleStyle);
+        }
+        return this;
+    }
+
+    private CellStyle dateStyle() {
+        if (dateStyle == null) {
+            dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("d/m/yy h:mm"));
+        }
+        return dateStyle;
     }
 
     /** A totals row: cells 0..width-1 in title style, with label and value at the given columns. */

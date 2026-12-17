@@ -7,6 +7,7 @@ import com.odeysys.admin.report.repository.FinanceReportRepository;
 import com.odeysys.admin.report.repository.FinanceReportRepository.Call;
 import com.odeysys.admin.report.repository.FinanceReportRepository.Result;
 import com.odeysys.admin.report.repository.ReportOwners;
+import com.odeysys.admin.report.repository.ReportScopeRepository;
 import com.odeysys.common.web.PaginatedResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,7 @@ public class FinanceReportService {
 
     private final FinanceReportRepository repository;
     private final ReportScopeService scopes;
+    private final ReportScopeRepository scopeRepository;
     private final JsonMapper jsonMapper;
 
     /** Pages count from 1 (a missing or lower page is the first); a missing size is 10. */
@@ -148,24 +150,13 @@ public class FinanceReportService {
     private Result run(AdminSessionUser user, FinanceReportRequest request, Integer limit, Integer offset, String action) {
         List<Integer> agencies = request.agencyIds() == null ? List.of() : request.agencyIds();
         ReportOwners owners = scopes.resolve(user, request.branchIds(), agencies);
-        List<Integer> branches = owners.branchIds().stream().filter(id -> id != ReportOwners.ALL_AGENCIES).toList();
-        List<String> branchCodes = repository.findCodes(branches, 2);
-        if (branchCodes.isEmpty()) {
+        ReportCodes codes = ReportCodes.of(scopeRepository, owners);
+        if (codes == null) {
             return null;
-        }
-        String agencyCodes = null;
-        if (owners.agencyIds().contains(ReportOwners.ALL_AGENCIES)) {
-            agencyCodes = "ALL";
-        } else if (!owners.agencyIds().isEmpty()) {
-            List<String> codes = repository.findCodes(owners.agencyIds(), 3);
-            if (codes.isEmpty()) {
-                return null;
-            }
-            agencyCodes = String.join(",", codes);
         }
         boolean refund = request.dateType() != null && request.dateType() != 0;
         return repository.run(new Call(refund, request.fromDate() + " 00:00:00", request.toDate() + " 23:59:59",
-                String.join(",", branchCodes), agencyCodes, limit, offset, action, user.getUserId()));
+                codes.branches(), codes.agencies(), limit, offset, action, user.getUserId()));
     }
 
     static FinanceReportRow row(Object[] row) {

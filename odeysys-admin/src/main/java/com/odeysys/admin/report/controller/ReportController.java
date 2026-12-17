@@ -2,6 +2,8 @@ package com.odeysys.admin.report.controller;
 
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.report.dto.AgencyCategory;
+import com.odeysys.admin.report.dto.AgencyWalletRequest;
+import com.odeysys.admin.report.dto.AgencyWalletRow;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
 import com.odeysys.admin.report.dto.DailySalesRow;
@@ -21,6 +23,7 @@ import com.odeysys.admin.report.dto.TransferPnrRequest;
 import com.odeysys.admin.report.dto.TransferPnrRow;
 import com.odeysys.admin.report.dto.TotalDueRow;
 import com.odeysys.admin.report.service.AgencyCategoryService;
+import com.odeysys.admin.report.service.AgencyWalletService;
 import com.odeysys.admin.report.service.BookingReportService;
 import com.odeysys.admin.report.service.DailySalesService;
 import com.odeysys.admin.report.service.FinanceReportService;
@@ -62,6 +65,7 @@ public class ReportController {
     private final DailySalesService dailySales;
     private final AgencyCategoryService categories;
     private final FinanceReportService finance;
+    private final AgencyWalletService wallets;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -221,5 +225,19 @@ public class ReportController {
     public void downloadFinance(@AuthenticationPrincipal AdminSessionUser user,
                                 @RequestBody @Valid FinanceReportRequest request, HttpServletResponse response) {
         finance.download(user, request, response);
+    }
+
+    @PostMapping("/agency-wallet")
+    public PaginatedResponse<AgencyWalletRow> agencyWallets(@AuthenticationPrincipal AdminSessionUser user,
+                                                            @RequestBody @Valid AgencyWalletRequest request,
+                                                            @RequestParam(required = false) Integer page,
+                                                            @RequestParam(required = false) Integer size) {
+        return wallets.search(user, request, page, size);
+    }
+
+    @PostMapping("/download-agency-wallet-report-excel")
+    public void downloadAgencyWallets(@AuthenticationPrincipal AdminSessionUser user,
+                                      @RequestBody @Valid AgencyWalletRequest request, HttpServletResponse response) {
+        wallets.excel(user, request).writeTo(response, "Wallet_Report.xls");
     }
 }

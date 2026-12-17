@@ -5,7 +5,6 @@ import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.TransferPnrRequest;
 import com.odeysys.admin.report.dto.TransferPnrRow;
 import com.odeysys.admin.report.repository.AgencyCategoryRepository;
-import com.odeysys.admin.report.repository.FinanceReportRepository;
 import com.odeysys.admin.report.repository.ReportOwners;
 import com.odeysys.admin.report.repository.ReportScopeRepository;
 import com.odeysys.admin.report.repository.TransferPnrRepository;
@@ -42,7 +41,7 @@ class TransferPnrSqlTest {
     private EmbeddedDatabase database;
     private TransferPnrService transfers;
     private AgencyCategoryService categories;
-    private FinanceReportRepository finance;
+    private ReportScopeRepository scopeRepository;
 
     @BeforeEach
     void createTables() {
@@ -89,7 +88,7 @@ class TransferPnrSqlTest {
                 .forEach(sql -> jdbc.sql(sql).update());
         transfers = new TransferPnrService(new TransferPnrRepository(jdbc), new ReportScopeService(new ReportScopeRepository(jdbc)));
         categories = new AgencyCategoryService(new AgencyCategoryRepository(jdbc));
-        finance = new FinanceReportRepository(jdbc, new org.springframework.jdbc.core.JdbcTemplate(database));
+        scopeRepository = new ReportScopeRepository(jdbc);
     }
 
     @AfterEach
@@ -159,8 +158,8 @@ class TransferPnrSqlTest {
 
     @Test
     void findsTheFinanceReportsOrganizationCodes() {
-        assertThat(finance.findCodes(List.of(30, 10, 11), 2)).containsExactly("BRN10", "BRN30");
-        assertThat(finance.findCodes(List.of(32, 31, 10), 3)).containsExactly("AGN31", "AGN32");
-        assertThat(finance.findCodes(List.of(), 2)).isEmpty();
+        assertThat(scopeRepository.findOrganizationCodes(List.of(30, 10, 11), 2)).containsExactly("BRN10", "BRN30");
+        assertThat(scopeRepository.findOrganizationCodes(List.of(32, 31, 10), 3)).containsExactly("AGN31", "AGN32");
+        assertThat(scopeRepository.findOrganizationCodes(List.of(), 2)).isEmpty();
     }
 }

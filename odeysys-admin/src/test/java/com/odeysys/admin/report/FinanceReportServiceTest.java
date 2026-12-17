@@ -7,6 +7,7 @@ import com.odeysys.admin.report.repository.FinanceReportRepository;
 import com.odeysys.admin.report.repository.FinanceReportRepository.Call;
 import com.odeysys.admin.report.repository.FinanceReportRepository.Result;
 import com.odeysys.admin.report.repository.ReportOwners;
+import com.odeysys.admin.report.repository.ReportScopeRepository;
 import com.odeysys.admin.report.service.FinanceReportService;
 import com.odeysys.admin.report.service.ReportScopeService;
 import com.odeysys.common.web.PaginatedResponse;
@@ -40,7 +41,8 @@ class FinanceReportServiceTest {
 
     private final FinanceReportRepository repository = mock(FinanceReportRepository.class);
     private final ReportScopeService scopes = mock(ReportScopeService.class);
-    private final FinanceReportService service = new FinanceReportService(repository, scopes, JsonMapper.builder().build());
+    private final ReportScopeRepository scopeRepository = mock(ReportScopeRepository.class);
+    private final FinanceReportService service = new FinanceReportService(repository, scopes, scopeRepository, JsonMapper.builder().build());
 
     private static FinanceReportRequest request(List<Integer> branches, List<Integer> agencies, int dateType) {
         return new FinanceReportRequest(branches, agencies, null, dateType, "2026-01-01", "2026-01-31", null, null, null, null,
@@ -84,8 +86,8 @@ class FinanceReportServiceTest {
     void scope() {
         when(scopes.resolve(any(), anyList(), anyList()))
                 .thenAnswer(call -> ReportOwners.of(call.getArgument(1), call.getArgument(2)));
-        when(repository.findCodes(List.of(10), 2)).thenReturn(List.of("BRN10", "BRN10B"));
-        when(repository.findCodes(List.of(11, 12), 3)).thenReturn(List.of("AGN11", "AGN12"));
+        when(scopeRepository.findOrganizationCodes(List.of(10), 2)).thenReturn(List.of("BRN10", "BRN10B"));
+        when(scopeRepository.findOrganizationCodes(List.of(11, 12), 3)).thenReturn(List.of("AGN11", "AGN12"));
         when(repository.run(any())).thenReturn(new Result(List.<Object[]>of(row()), 31, List.of("Tier", "Region")));
     }
 
