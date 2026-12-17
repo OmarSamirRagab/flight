@@ -5,6 +5,8 @@ import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.report.controller.ReportController;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
+import com.odeysys.admin.report.dto.QuotationReportRequest;
+import com.odeysys.admin.report.dto.QuotationReportRow;
 import com.odeysys.admin.report.dto.ReleasedPnrRow;
 import com.odeysys.admin.report.dto.SalesPage;
 import com.odeysys.admin.report.dto.SalesRequest;
@@ -17,6 +19,7 @@ import com.odeysys.admin.report.dto.StatementRow;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
 import com.odeysys.admin.report.service.BookingReportService;
+import com.odeysys.admin.report.service.QuotationReportService;
 import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.ReportScopeService;
 import com.odeysys.admin.report.service.SalesService;
@@ -96,6 +99,9 @@ class ReportWebTest {
     private ReleasedPnrService releases;
 
     @MockitoBean
+    private QuotationReportService quotations;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -116,7 +122,7 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
-                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel")) {
+                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport")) {
             mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         }
         mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
@@ -282,5 +288,30 @@ class ReportWebTest {
                         + "&size=10&page=2").session(session))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"Release_PNR_Report.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsTheQuotations() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = """
+                {"branchId": 948, "agencyIds": [], "quotesNo": "", "name": "", "email": "", "dateType": 0,
+                 "fromDate": "", "toDate": "", "duration": 0, "quoteStatusValue": ["-1"]}""";
+        QuotationReportRequest request = new QuotationReportRequest(948, List.of(), "", "", null, "", 0, "", "", null, 0,
+                List.of("-1"));
+        when(quotations.search(any(), eq(request), eq(1), eq(10))).thenReturn(new PaginatedResponse<>(List.of(
+                new QuotationReportRow("Q1", "Adam", null, "100", "a@b.com", "2026-12-17 10:20:30.0", "2026-12-20 00:00:00.0",
+                        "Nile", 0, 0, "OneWay")), 1));
+        mvc.perform(json(post(PATH + "/quotationReport?&size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"quotesNo\":\"Q1\",\"clientName\":\"Adam\",\"companyName\":null,"
+                        + "\"mobileNo\":\"100\",\"emailId\":\"a@b.com\",\"creationDate\":\"2026-12-17 10:20:30.0\","
+                        + "\"travelDate\":\"2026-12-20 00:00:00.0\",\"agentName\":\"Nile\",\"status\":0,\"productType\":0,"
+                        + "\"tripType\":\"OneWay\"}],\"total\":1}"));
+        mvc.perform(json(post(PATH + "/quotationReport"), "{\"agencyIds\": []}").session(session))
+                .andExpect(status().isBadRequest());
+        when(quotations.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/downloadQuotationReport/?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Quote_Report.xls\""));
     }
 }

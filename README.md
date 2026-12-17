@@ -162,7 +162,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
-| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export` (each .xls holds every row) |
+| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport` (each .xls holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -275,6 +275,15 @@ title only (legacy failed with 500). Released PNR: a range over 60 days is 409 "
 as legacy; a day that is neither yyyy-MM-dd nor dd-MM-yyyy is 400 (legacy 500), and a dd-MM-yyyy day is read as such
 (legacy put it in the SQL as typed and found nothing). Both spreadsheets hold every match: legacy exported only the page
 shown when an order or booking was given.
+Quotations: one branch, scoped like the other reports (legacy limited it to the user's branches the same way, but
+answered with no rows instead of 403). The chosen agencies all count (legacy dropped the last one), -11 is every agency
+of the branch (legacy matched nothing), and none is the branch's own quotes, as legacy. Duration 0 is today, 1 the last 7
+days, 2 January of this year (legacy never set the month), any other the from/to days (MM/dd/yyyy; either may be left
+out, legacy then failed or ignored it; a day that does not parse is 400, legacy gave no rows). Name, quote and company
+match the start of the value and email any part, with `%` and `_` taken literally. An invalid email or a missing
+`quoteStatusValue` is no longer a 500, and the spreadsheet is never another request's list (legacy kept the last result
+in a shared field). The trip type is read from the flight widget with `LegacySerialReader`, never `ObjectInputStream`;
+an unreadable widget gives "" as legacy. No search result is written to disk (legacy wrote `myQuote_resp.json`).
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

@@ -3,6 +3,8 @@ package com.odeysys.admin.report.controller;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
+import com.odeysys.admin.report.dto.QuotationReportRequest;
+import com.odeysys.admin.report.dto.QuotationReportRow;
 import com.odeysys.admin.report.dto.ReleasedPnrRow;
 import com.odeysys.admin.report.dto.SalesPage;
 import com.odeysys.admin.report.dto.SalesRequest;
@@ -13,6 +15,7 @@ import com.odeysys.admin.report.dto.StatementRequest;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
 import com.odeysys.admin.report.service.BookingReportService;
+import com.odeysys.admin.report.service.QuotationReportService;
 import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.SalesService;
 import com.odeysys.admin.report.service.StatementService;
@@ -42,6 +45,7 @@ public class ReportController {
     private final BookingReportService bookings;
     private final SyncPnrService syncs;
     private final ReleasedPnrService releases;
+    private final QuotationReportService quotations;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -130,5 +134,20 @@ public class ReportController {
                               @RequestParam(required = false) String fbBookingRefNo, HttpServletResponse response) {
         releases.excel(releasedPNRFromDate, releasedPNRToDate, orderId, fbBookingRefNo)
                 .writeTo(response, "Release_PNR_Report.xls");
+    }
+
+    @PostMapping("/quotationReport")
+    public PaginatedResponse<QuotationReportRow> quotations(@AuthenticationPrincipal AdminSessionUser user,
+                                                            @RequestBody @Valid QuotationReportRequest request,
+                                                            @RequestParam(required = false) Integer page,
+                                                            @RequestParam(required = false) Integer size) {
+        return quotations.search(user, request, page, size);
+    }
+
+    /** Every quote; the frontend calls it with a trailing slash and a page, which is ignored. */
+    @PostMapping("/downloadQuotationReport")
+    public void quotationsExcel(@AuthenticationPrincipal AdminSessionUser user,
+                                @RequestBody @Valid QuotationReportRequest request, HttpServletResponse response) {
+        quotations.excel(user, request).writeTo(response, "Quote_Report.xls");
     }
 }
