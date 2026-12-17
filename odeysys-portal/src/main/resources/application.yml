@@ -87,7 +87,7 @@ odeysys:
     # bookings of two agencies and charge money.
     transfer-pnr:
       enabled: ${TRANSFER_PNR_ENABLED:false}
-    # POST /v2/bookingDetails2/releasePnr: cancels the PNR of a voided booking at the supplier (Galileo, Sabre).
+    # POST /v2/bookingDetails2/releasePnr: cancels the PNR of a voided booking at the supplier (Galileo, Sabre, Amadeus).
     release-pnr:
       enabled: ${RELEASE_PNR_ENABLED:false}
     # POST /v2/bookingDetails2/sendMailWithDocument, ...Voucher and sendMailWithFinancialDocument: they send e-mail.

@@ -1,0 +1,57 @@
+<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Header/><S:Body>
+<PNR_Reply xmlns="http://xml.amadeus.com/PNRACC_17_1_1A">
+  <pnrHeader>
+    <reservationInfo><reservation><companyId>1A</companyId><controlNumber>ABC123</controlNumber><date>101226</date><time>0930</time></reservation></reservationInfo>
+  </pnrHeader>
+  <securityInformation>
+    <responsibilityInformation><typeOfPnrElement>RP</typeOfPnrElement><agentId>WSSU</agentId><officeId>CAIEG2100</officeId></responsibilityInformation>
+  </securityInformation>
+  <originDestinationDetails>
+    <itineraryInfo>
+      <elementManagementItinerary><reference><qualifier>ST</qualifier><number>1</number></reference><segmentName>AIR</segmentName><lineNumber>3</lineNumber></elementManagementItinerary>
+      <travelProduct>
+        <product><depDate>200127</depDate><depTime>0830</depTime><arrDate>200127</arrDate><arrTime>1130</arrTime></product>
+        <boardpointDetail><cityCode>CAI</cityCode></boardpointDetail>
+        <offpointDetail><cityCode>DXB</cityCode></offpointDetail>
+        <companyDetail><identification>MS</identification></companyDetail>
+        <productDetails><identification>910</identification><classOfService>Y</classOfService></productDetails>
+      </travelProduct>
+      <itineraryReservationInfo><reservation><companyId>MS</companyId><controlNumber>XYZ789</controlNumber></reservation></itineraryReservationInfo>
+      <relatedProduct><quantity>2</quantity><status>HK</status></relatedProduct>
+      <cabinDetails><cabinDetails><classDesignator>Y</classDesignator></cabinDetails></cabinDetails>
+    </itineraryInfo>
+    <itineraryInfo>
+      <elementManagementItinerary><reference><qualifier>ST</qualifier><number>2</number></reference><segmentName>AIR</segmentName><lineNumber>4</lineNumber></elementManagementItinerary>
+      <travelProduct>
+        <product><depDate>270127</depDate><depTime>1300</depTime><arrDate>270127</arrDate><arrTime>1530</arrTime></product>
+        <boardpointDetail><cityCode>DXB</cityCode></boardpointDetail>
+        <offpointDetail><cityCode>CAI</cityCode></offpointDetail>
+        <companyDetail><identification>MS</identification></companyDetail>
+        <productDetails><identification>911</identification><classOfService>Y</classOfService></productDetails>
+      </travelProduct>
+      <itineraryReservationInfo><reservation><companyId>MS</companyId><controlNumber>XYZ789</controlNumber></reservation></itineraryReservationInfo>
+      <relatedProduct><quantity>2</quantity><status>HK</status></relatedProduct>
+      <cabinDetails><cabinDetails><classDesignator>Y</classDesignator></cabinDetails></cabinDetails>
+    </itineraryInfo>
+  </originDestinationDetails>
+  <dataElementsMaster>
+    <marker2/>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>5</number></reference><segmentName>TK</segmentName><lineNumber>5</lineNumber></elementManagementData>
+      <ticketElement><ticket><indicator>TL</indicator><date>150127</date><time>2359</time><officeId>CAIEG2100</officeId></ticket></ticketElement>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>6</number></reference><segmentName>SSR</segmentName><lineNumber>6</lineNumber></elementManagementData>
+      <serviceRequest><ssr><type>ADTK</type><status>KK</status><companyId>MS</companyId><freeText>TO MS BY 14JAN 1200 CAI OTHERWISE WILL BE XLD</freeText></ssr></serviceRequest>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>7</number></reference><segmentName>OPC</segmentName><lineNumber>7</lineNumber></elementManagementData>
+      <optionElement><optionElementInfo><mainOffice>CAIEG2100</mainOffice><date>140127</date><time>1200</time><freetext>MS CANCELLATION DUE TO NO TICKET</freetext></optionElementInfo></optionElement>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>8</number></reference><segmentName>RM</segmentName><lineNumber>8</lineNumber></elementManagementData>
+      <miscellaneousRemarks><remarks><type>RM</type><freetext>AGENCY NOTE</freetext></remarks></miscellaneousRemarks>
+    </dataElementsIndiv>
+  </dataElementsMaster>
+</PNR_Reply>
+</S:Body></S:Envelope>
