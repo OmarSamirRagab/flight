@@ -78,8 +78,9 @@ odeysys:
     # POST /v2/bookingDetails2/fare-confirm-for-pay-after-hold and /pay-after-hold: they charge money and issue tickets.
     pay-after-hold:
       enabled: ${PAY_AFTER_HOLD_ENABLED:true}
-    # POST /v2/booking/search-pnr, /import-pnr-pricing and /pay-import-pnr (Galileo only): pay-import-pnr charges money
-    # and issues tickets; a bank payment also needs booking-payment.enabled for its confirmation.
+    # POST /v2/booking/search-pnr, /import-pnr-pricing and /pay-import-pnr (GDS suppliers). They answer "not available" until
+    # ODEYSYS_GDS_IMPORT_ENABLED=true (odeysys-gds): pay-import-pnr then charges money and issues tickets. A bank
+    # payment also needs booking-payment.enabled for its confirmation.
     import-pnr:
       enabled: ${IMPORT_PNR_ENABLED:true}
     # POST /v2/transfer-pnr/send, PATCH /update-request-status and POST /process-make-transfer-pnr: they change

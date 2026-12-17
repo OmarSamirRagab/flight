@@ -8,6 +8,7 @@ import com.odeysys.gds.galileo.GalileoSoap;
 import com.odeysys.gds.galileo.importpnr.GalileoUapi.Reply;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,6 +24,7 @@ import java.util.Optional;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "odeysys.gds.import.enabled", havingValue = "true")
 public class GalileoImportPnrConnector implements ImportPnrConnector {
 
     private static final String GALILEO = "Galileo";
