@@ -3,6 +3,10 @@ package com.odeysys.admin.report;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.repository.ReportOwners;
+import com.odeysys.admin.report.repository.ReportScopeRepository;
+import com.odeysys.admin.report.service.ReportScopeService;
+import com.odeysys.common.error.exception.ForbiddenException;
 import com.odeysys.admin.report.repository.TotalDueRepository;
 import com.odeysys.admin.report.service.TotalDueService;
 import com.odeysys.common.web.PaginatedResponse;
@@ -24,6 +28,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The total due report with its SQL, run for real against an in-memory copy of the tables. */
 class TotalDueSqlTest {
@@ -31,7 +36,7 @@ class TotalDueSqlTest {
     private static final AdminSessionUser SUPER_ADMIN = AdminSessionUser.builder().userId(1).userType(1).userAlias("root").build();
     /** Assigned to branch 10 only. */
     private static final AdminSessionUser BRANCH_ADMIN = AdminSessionUser.builder().userId(6).userType(6).userAlias("cairo").build();
-    private static final int ALL = TotalDueRequest.ALL_AGENCIES;
+    private static final int ALL = ReportOwners.ALL_AGENCIES;
 
     private EmbeddedDatabase database;
     private JdbcClient jdbc;
@@ -67,7 +72,7 @@ class TotalDueSqlTest {
         booking(5, "FB5", "AGN11", "BRN10", "2026-01-14 12:00:00", 30f, 1, 0, "INV5", "Eve", 1);
         booking(6, "FB6", "AGN11", "BRN10", "2026-01-15 12:00:00", 40f, 2, 1, "INV6", "Fay", 1);
         booking(7, "FB7", "AGN11", "BRN10", "2026-02-01 00:00:01", 40f, 2, 0, "INV7", "Gus", 1);
-        service = new TotalDueService(new TotalDueRepository(jdbc));
+        service = new TotalDueService(new TotalDueRepository(jdbc), new ReportScopeService(new ReportScopeRepository(jdbc)));
     }
 
     @AfterEach
@@ -127,7 +132,16 @@ class TotalDueSqlTest {
     void aBranchAdminSeesOnlyTheirBranches() {
         assertThat(refs(service.search(BRANCH_ADMIN, january(List.of(10, 20), List.of(ALL)), null, null))).containsExactly("FB1");
         assertThat(refs(service.search(BRANCH_ADMIN, january(List.of(10), List.of(11, 21)), null, null))).containsExactly("FB1");
-        assertThat(service.search(BRANCH_ADMIN, january(List.of(20), List.of()), null, null).total()).isZero();
+        assertThatThrownBy(() -> service.search(BRANCH_ADMIN, january(List.of(20), List.of()), null, null))
+                .isInstanceOf(ForbiddenException.class).hasMessage(ReportScopeService.NOT_AUTHORIZED);
+        assertThatThrownBy(() -> service.search(BRANCH_ADMIN, january(List.of(10), List.of(21)), null, null))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.search(BRANCH_ADMIN, january(List.of(), List.of(ALL)), null, null))
+                .isInstanceOf(ForbiddenException.class);
+        AdminSessionUser agencyUser = AdminSessionUser.builder().userId(6).userType(3).userAlias("agent").build();
+        assertThatThrownBy(() -> service.search(agencyUser, january(List.of(10), List.of()), null, null))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(refs(service.search(BRANCH_ADMIN, january(List.of(ALL), List.of(ALL)), null, null))).containsExactly("FB1");
         assertThat(refs(service.search(BRANCH_ADMIN, january(List.of(10), List.of()), null, null))).containsExactly("FB4");
     }
 

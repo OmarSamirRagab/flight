@@ -162,7 +162,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
-| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel` (.xls, every row) |
+| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report` (each .xls holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -252,10 +252,16 @@ or an agency not of that branch, is 403 (legacy 409); an amount of 0 or less, or
 finance, and the creation mail); the receipt is stored under `<store path>TopUp/<yyyy>/<MM>/<order id>/` with its upload
 name. Needs `BOOKING_REF_PREFIX`, the same as the portal. Not ported yet: `check-status` (Fawry) and
 the receipt endpoints (`receipt/read`, `downloadReceiptExcel`, `downloadReceiptsExcel`), which no released frontend calls.
-Total due report: the bookings of every agency of the branches (agency id -11), of the agencies chosen, or with no agency
-the branches' own; same rows, amounts and spreadsheet as legacy. Branches and agencies the user is not assigned to are left
-out (super admins and company staff see all; legacy showed any branch asked for). A request without branches and agencies
-gives no rows (legacy failed with 500 without `branchIds`). Every filter is a bound parameter (legacy put them in the SQL).
+Reports (total due, statement, sales): the rows of every agency of the branches (agency id -11), of the agencies chosen,
+or with no agency the branches' own; same rows, amounts and spreadsheets as legacy. Who may ask for what follows legacy
+`OrganizationScopeService` (which legacy applied to the sales report only): user types 1, 2, 5 and 9 any branch; 4, 6, 7
+and 8 only their assigned branches (-11 as a branch = all of them) and those branches' agencies; anyone else, or a request
+with nothing of theirs, is 403. A request without branches and agencies gives no rows (legacy failed with 500 without
+`branchIds`). Every filter is a bound parameter (legacy put them in the SQL). Statement: a page without `page` is the first
+(legacy returned none); the spreadsheet shows an amount and wallet balance once per transaction and status, in the order
+branch, agency, issue time, transaction, status (procedure `ZOHO_SHOW_STMT_REPORT` did the same, but depended on the order
+MySQL read the rows, so it sometimes showed an amount twice), and an unknown initiator is empty (legacy wrote "null").
+Sales: an empty spreadsheet has the totals row (legacy failed with 500).
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

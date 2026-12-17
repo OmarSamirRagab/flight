@@ -1,6 +1,5 @@
 package com.odeysys.admin.report.repository;
 
-import com.odeysys.admin.agency.model.AgencyScope;
 import com.odeysys.admin.common.repository.Page;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.common.jdbc.JdbcTimes;
@@ -10,7 +9,6 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -21,8 +19,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TotalDueRepository {
 
-    private static final String OWN_BRANCHES = "(SELECT own.GROUP_ID FROM TT_GROUP_USER_MAPPING own WHERE own.USER_ID = ?)";
-
     private final JdbcClient jdbc;
 
     /** {@code amount} is the raw FLOAT, as legacy formats it. */
@@ -31,8 +27,8 @@ public class TotalDueRepository {
                               String agencyName) {
     }
 
-    public long count(TotalDueRequest request, AgencyScope scope) {
-        Query query = query(request, scope);
+    public long count(TotalDueRequest request, ReportOwners owners) {
+        Query query = query(request, owners);
         if (query == null) {
             return 0;
         }
@@ -41,8 +37,8 @@ public class TotalDueRepository {
         return total == null ? 0 : total;
     }
 
-    public List<TotalDueRaw> find(TotalDueRequest request, AgencyScope scope, Page page) {
-        Query query = query(request, scope);
+    public List<TotalDueRaw> find(TotalDueRequest request, ReportOwners owners, Page page) {
+        Query query = query(request, owners);
         if (query == null) {
             return List.of();
         }
@@ -56,7 +52,7 @@ public class TotalDueRepository {
     }
 
     /** Null when the request selects no branch and no agency, so nothing can match. */
-    private static Query query(TotalDueRequest request, AgencyScope scope) {
+    private static Query query(TotalDueRequest request, ReportOwners owners) {
         StringBuilder sql = new StringBuilder("""
                 SELECT A.CREATION_TIME AS createddate, CONCAT(C.FIRST_NAME, ' ', C.LAST_NAME) AS custname,
                        A.BOOKING_REF_NO AS ref, COALESCE(D.SP_PNR, '') AS sppnr, B.ODEYSYS_FARE AS amount,
@@ -76,7 +72,8 @@ public class TotalDueRepository {
                 WHERE A.CREATION_TIME BETWEEN ? AND ? AND C.CUSTOMER_TYPE = 0 AND A.ORDER_TYPE = 0""");
         List<Object> params = new ArrayList<>(List.of(request.invoiceFromDate() + " 00:00:00",
                 request.invoiceToDate() + " 23:59:59"));
-        if (!owners(sql, params, request, scope)) {
+        if (!owners.append(sql, params, "O.AGENCY_ID", "O.BRANCH_ID",
+                " AND (O.AGENCY_ID IS NULL OR O.AGENCY_ID = 'null')")) {
             return null;
         }
         add(sql, params, request.invoiceNumber(), " AND B.INVOICE_NUMBER = ?");
@@ -87,55 +84,6 @@ public class TotalDueRepository {
         add(sql, params, request.bookingReference(), " AND A.BOOKING_REF_NO = ?");
         sql.append(" GROUP BY createddate, invoiceNo, custname, ref, sppnr, amount, orderid");
         return new Query(sql.toString(), params);
-    }
-
-    /**
-     * Whose bookings, as legacy: every agency of the branches ("ALL"), the agencies chosen, or with no agency the
-     * branches' own bookings. Branches and agencies outside the user's {@link AgencyScope} never match.
-     */
-    private static boolean owners(StringBuilder sql, List<Object> params, TotalDueRequest request, AgencyScope scope) {
-        List<Integer> branches = request.branches().stream().filter(id -> id != null).toList();
-        List<Integer> agencies = request.agencies().stream()
-                .filter(id -> id != null && id != TotalDueRequest.ALL_AGENCIES).toList();
-        if (request.allAgencies()) {
-            if (branches.isEmpty()) {
-                return false;
-            }
-            sql.append("""
-                     AND O.AGENCY_ID IN (SELECT org.ORGANIZATION_ID FROM TT_USER_GROUP gm
-                        JOIN TT_ORGANIZATION org ON org.GROUP_ID = gm.GROUP_ID
-                        WHERE org.ORGANIZATION_TYPE = 3 AND org.APPROVAL_STATUS = 1 AND org.STATUS = 1""");
-            in(sql, params, "gm.PARENT_GROUP", branches);
-            scope(sql, params, "gm.PARENT_GROUP", scope);
-        } else if (!agencies.isEmpty()) {
-            sql.append("""
-                     AND O.AGENCY_ID IN (SELECT org.ORGANIZATION_ID FROM TT_ORGANIZATION org
-                        JOIN TT_USER_GROUP gm ON gm.GROUP_ID = org.GROUP_ID WHERE org.ORGANIZATION_TYPE = 3""");
-            in(sql, params, "org.GROUP_ID", agencies);
-            scope(sql, params, "gm.PARENT_GROUP", scope);
-        } else if (!branches.isEmpty()) {
-            sql.append(" AND (O.AGENCY_ID IS NULL OR O.AGENCY_ID = 'null')"
-                    + " AND O.BRANCH_ID IN (SELECT org.ORGANIZATION_ID FROM TT_ORGANIZATION org WHERE org.ORGANIZATION_TYPE = 2");
-            in(sql, params, "org.GROUP_ID", branches);
-            scope(sql, params, "org.GROUP_ID", scope);
-        } else {
-            return false;
-        }
-        sql.append(')');
-        return true;
-    }
-
-    private static void in(StringBuilder sql, List<Object> params, String column, List<Integer> ids) {
-        sql.append(" AND ").append(column).append(" IN (").append(String.join(", ", Collections.nCopies(ids.size(), "?")))
-                .append(')');
-        params.addAll(ids);
-    }
-
-    private static void scope(StringBuilder sql, List<Object> params, String column, AgencyScope scope) {
-        if (scope.branchesOfUserId() != null) {
-            sql.append(" AND ").append(column).append(" IN ").append(OWN_BRANCHES);
-            params.add(scope.branchesOfUserId());
-        }
     }
 
     private static void add(StringBuilder sql, List<Object> params, String value, String clause) {

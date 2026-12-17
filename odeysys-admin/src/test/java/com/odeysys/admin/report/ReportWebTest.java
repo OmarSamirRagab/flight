@@ -3,9 +3,19 @@ package com.odeysys.admin.report;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.report.controller.ReportController;
+import com.odeysys.admin.report.dto.SalesPage;
+import com.odeysys.admin.report.dto.SalesRequest;
+import com.odeysys.admin.report.dto.SalesRow;
+import com.odeysys.admin.report.dto.StatementPage;
+import com.odeysys.admin.report.dto.StatementRequest;
+import com.odeysys.admin.report.dto.StatementRow;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.service.ReportScopeService;
+import com.odeysys.admin.report.service.SalesService;
+import com.odeysys.admin.report.service.StatementService;
 import com.odeysys.admin.report.service.TotalDueService;
+import com.odeysys.common.error.exception.ForbiddenException;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
 import com.odeysys.common.excel.LegacyXls;
@@ -61,6 +71,12 @@ class ReportWebTest {
     private TotalDueService totalDue;
 
     @MockitoBean
+    private StatementService statement;
+
+    @MockitoBean
+    private SalesService sales;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -80,6 +96,10 @@ class ReportWebTest {
     void needsASession() throws Exception {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
+        for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
+                "/download-excel-sales-report")) {
+            mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
+        }
     }
 
     @Test
@@ -108,5 +128,64 @@ class ReportWebTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("application/vnd.ms-excel"))
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"Total Due Report.xls\""));
+    }
+
+    @Test
+    void outOfScopeIs403() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(totalDue.search(any(), any(), any(), any())).thenThrow(new ForbiddenException(ReportScopeService.NOT_AUTHORIZED));
+        mvc.perform(json(post(PATH + "/total-due-report?size=10&page=1"), TOTAL_DUE).session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(ReportScopeService.NOT_AUTHORIZED)));
+    }
+
+    @Test
+    void searchesAndDownloadsTheStatement() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = """
+                {"branchIds": [10], "agencyIds": [-11], "invoiceFromDate": "2026-01-01", "invoiceToDate": "2026-01-31"}""";
+        when(statement.search(any(), eq(new StatementRequest(List.of(10), List.of(-11), "2026-01-01", "2026-01-31")), eq(1), eq(10)))
+                .thenReturn(new StatementPage(List.of(new StatementRow("Cairo", "Nile", "AGN11", "Flight", "Adam",
+                        "10-1-2026 10:00:00", "PNR", "TK", "Booked", "TR1", "Sara", "CAI-DXB", 100.125, 2.5, 100.125, null,
+                        900.5, "MS")), 1, "2026-01-20 05:00:00.0"));
+        mvc.perform(json(post(PATH + "/statement-report?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"branchName\":\"Cairo\",\"agencyName\":\"Nile\","
+                        + "\"orgId\":\"AGN11\",\"productName\":\"Flight\",\"passengerName\":\"Adam\","
+                        + "\"bookingDate\":\"10-1-2026 10:00:00\",\"airlinePnr\":\"PNR\",\"ticketNumber\":\"TK\","
+                        + "\"transactionStatus\":\"Booked\",\"transactionId\":\"TR1\",\"initiatedBy\":\"Sara\","
+                        + "\"route\":\"CAI-DXB\",\"totalPayable\":100.125,\"discount\":2.5,\"transactionAmountDebit\":100.125,"
+                        + "\"transactionAmountCredit\":null,\"walletBalance\":900.5,\"airlineCode\":\"MS\"}],\"total\":1,"
+                        + "\"lastModTime\":\"2026-01-20 05:00:00.0\"}"));
+        mvc.perform(json(post(PATH + "/statement-report"), "{\"invoiceFromDate\": \"2026-01-01\", \"invoiceToDate\": \"2026-01-31\"}")
+                .session(session)).andExpect(status().isBadRequest());
+        when(statement.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/download-statementReportExcel?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/vnd.ms-excel"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Statement Report.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsTheSales() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = """
+                {"branchIds": [10], "agencyIds": [-11], "invoiceFromDate": "2026-01-01", "invoiceToDate": "2026-01-31",
+                 "paymentDate": null, "invoiceNumber": null, "customerName": null, "transactionId": null}""";
+        when(sales.search(any(), eq(new SalesRequest(List.of(10), List.of(-11), "2026-01-01", "2026-01-31", null, null, null, null)),
+                eq(1), eq(10))).thenReturn(new SalesPage(List.of(new SalesRow("Cairo", "Nile", "Adam Doe", "10-01-2026", "T1",
+                "INV1", "Amadeus", "Sara", 100.0, 18.0, 118.0)), 1, 118.0));
+        mvc.perform(json(post(PATH + "/sales-report?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"branchName\":\"Cairo\",\"agencyName\":\"Nile\","
+                        + "\"customerName\":\"Adam Doe\",\"paymentDate\":\"10-01-2026\",\"txnId\":\"T1\","
+                        + "\"invoiceNumber\":\"INV1\",\"supplierName\":\"Amadeus\",\"agentName\":\"Sara\","
+                        + "\"payableToNdc\":100.0,\"totalMarkup\":18.0,\"salesAmount\":118.0}],\"total\":1,\"totalAmount\":118.0}"));
+        mvc.perform(json(post(PATH + "/sales-report"), body.replace("\"paymentDate\": null", "\"paymentDate\": \"11/01/2026\""))
+                .session(session)).andExpect(status().isBadRequest());
+        when(sales.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/download-excel-sales-report"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Sales_Report.xls\""));
     }
 }

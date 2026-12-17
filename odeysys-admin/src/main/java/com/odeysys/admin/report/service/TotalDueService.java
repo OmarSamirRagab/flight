@@ -1,10 +1,10 @@
 package com.odeysys.admin.report.service;
 
-import com.odeysys.admin.agency.model.AgencyScope;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.common.repository.Page;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.repository.ReportOwners;
 import com.odeysys.admin.report.repository.TotalDueRepository;
 import com.odeysys.admin.report.repository.TotalDueRepository.TotalDueRaw;
 import com.odeysys.common.excel.LegacyXls;
@@ -30,19 +30,21 @@ public class TotalDueService {
     private static final DateTimeFormatter DAY_MONTH_YEAR = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     private final TotalDueRepository repository;
+    private final ReportScopeService scopes;
 
     /** Without a page (or page 0) every row comes back, as legacy. */
     public PaginatedResponse<TotalDueRow> search(AdminSessionUser user, TotalDueRequest request, Integer page, Integer size) {
-        AgencyScope scope = AgencyScope.of(user);
-        long total = repository.count(request, scope);
-        List<TotalDueRow> rows = repository.find(request, scope, Page.of(page == null ? 0 : page, size)).stream()
+        ReportOwners owners = scopes.resolve(user, request.branchIds(), request.agencyIds());
+        long total = repository.count(request, owners);
+        List<TotalDueRow> rows = repository.find(request, owners, Page.of(page == null ? 0 : page, size)).stream()
                 .map(TotalDueService::row).toList();
         return new PaginatedResponse<>(rows, total);
     }
 
     /** Every matching row, whatever page the caller is on, as legacy. */
     public LegacyXls excel(AdminSessionUser user, TotalDueRequest request) {
-        List<TotalDueRaw> rows = repository.find(request, AgencyScope.of(user), Page.of(null, null));
+        List<TotalDueRaw> rows = repository.find(request, scopes.resolve(user, request.branchIds(), request.agencyIds()),
+                Page.of(null, null));
         LegacyXls xls = new LegacyXls("Total Due Report", 28).title(" Total Due Report ", 11, 3);
         if (rows.isEmpty()) {
             xls.row(List.of()); // legacy writes the header with the first row only
