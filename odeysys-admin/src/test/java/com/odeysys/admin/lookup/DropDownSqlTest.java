@@ -6,7 +6,15 @@ import com.odeysys.admin.branch.repository.BranchRepository;
 import com.odeysys.admin.branch.service.BranchService;
 import com.odeysys.admin.common.dto.IdName;
 import com.odeysys.admin.common.repository.EnumValueRepository;
+import com.odeysys.admin.location.dto.CityRow;
+import com.odeysys.admin.location.dto.CitySearch;
+import com.odeysys.admin.location.dto.StateRow;
+import com.odeysys.admin.location.dto.StateSearchRequest;
+import com.odeysys.admin.location.repository.LocationRepository;
+import com.odeysys.admin.location.service.LocationService;
+import com.odeysys.admin.lookup.dto.PaymentModeOption;
 import com.odeysys.admin.lookup.dto.UserTypeOption;
+import com.odeysys.admin.lookup.repository.PaymentModeRepository;
 import com.odeysys.admin.lookup.service.LookupService;
 import com.odeysys.admin.operatingcountry.dto.OperatingCountryRow;
 import com.odeysys.admin.operatingcountry.repository.OperatingCountryRepository;
@@ -25,7 +33,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The drop-downs of the staff pages and their SQL, run for real against an in-memory copy of the tables. */
+/** The drop-downs of the staff and agency pages and their SQL, run for real against an in-memory copy of the tables. */
 class DropDownSqlTest {
 
     private final AdminSessionUser superAdmin = user(1, 1);
@@ -36,6 +44,7 @@ class DropDownSqlTest {
     private LookupService lookups;
     private OperatingCountryService countries;
     private BranchService branches;
+    private LocationService locations;
 
     private static AdminSessionUser user(int id, int type) {
         return AdminSessionUser.builder().userId(id).userType(type).build();
@@ -76,11 +85,32 @@ class DropDownSqlTest {
                             ('B1', 200, 2, 1, 1, 20, 30, 0, '2026-01-01'), ('B2', 201, 2, 1, 1, 20, 30, 0, '2026-01-01'),
                             ('B3', 202, 2, 0, 1, 20, 30, 0, '2026-01-01'), ('B4', 203, 2, 1, 0, 20, 30, 0, '2026-01-01'),
                             ('B5', 204, 2, 1, 1, 20, 30, 0, '2026-01-01')""",
-                "INSERT INTO TT_GROUP_USER_MAPPING VALUES (201, 6), (202, 6)")
+                "INSERT INTO TT_GROUP_USER_MAPPING VALUES (201, 6), (202, 6)",
+                """
+                        CREATE TABLE TT_STATE (STATE_ID INT, STATE_CODE VARCHAR(125), STATE_NAME VARCHAR(125), COUNTRY_ID INT,
+                            STATUS INT, APPROVAL_STATUS INT, APPROVAL_USER_ID INT)""",
+                """
+                        CREATE TABLE TT_CITY (CITY_ID INT, CITY_CODE VARCHAR(50), CITY_NAME VARCHAR(125), COUNTRY_ID INT, STATE_ID INT,
+                            STATE_CODE VARCHAR(50), STATUS INT, APPROVAL_STATUS INT, APPROVAL_USER_ID INT)""",
+                """
+                        CREATE TABLE TT_TS_PAYMENT_MODE (PAYMENT_MODE_ID INT, PAYMENT_MODE_NAME VARCHAR(100), STATUS INT, THROUGH_PG INT,
+                            SURCHARGE_PERCENT DECIMAL(5,2), USAGE_SCOPE INT, SUPPORTS_ALL_CURRENCIES TINYINT(1))""",
+                "CREATE TABLE TT_TS_PAYMENT_MODE_CURRENCY (ID INT, PAYMENT_MODE_ID INT, CURRENCY_CODE CHAR(3))",
+                """
+                        INSERT INTO TT_STATE VALUES (31, 'GZ', 'Giza', 20, 1, 1, 1), (30, 'CAI', 'Cairo', 20, 1, 1, 2),
+                            (32, 'OLD', 'Old', 20, 0, 1, 1), (33, 'X', 'Elsewhere', 99, 1, 1, 1)""",
+                """
+                        INSERT INTO TT_CITY VALUES (41, 'CAI', 'Cairo', 20, 30, 'CAI', 1, 1, 2), (42, 'HLW', 'Helwan', 20, 30, 'CAI', 1, 1, 1),
+                            (43, 'SPX', 'October', 20, 31, 'GZ', 1, 1, 1), (44, NULL, 'Closed', 20, 30, NULL, 0, 2, 1)""",
+                """
+                        INSERT INTO TT_TS_PAYMENT_MODE VALUES (14, 'BANQUE MISR', 1, 1, 2.50, 3, 1), (1, 'Cash', 1, 0, NULL, 1, 1),
+                            (16, 'CREDIT CARD ONLINE', 1, 1, NULL, 2, 0), (17, 'Old', 0, 1, NULL, 3, 1)""",
+                "INSERT INTO TT_TS_PAYMENT_MODE_CURRENCY VALUES (1, 16, 'EGP'), (2, 16, 'USD'), (3, 14, 'EGP')")
                 .forEach(sql -> jdbc.sql(sql).update());
-        lookups = new LookupService(new EnumValueRepository(jdbc), new RoleRepository(jdbc));
+        lookups = new LookupService(new EnumValueRepository(jdbc), new RoleRepository(jdbc), new PaymentModeRepository(jdbc));
+        locations = new LocationService(new LocationRepository(jdbc));
         countries = new OperatingCountryService(new OperatingCountryRepository(jdbc));
-        branches = new BranchService(new BranchRepository(jdbc));
+        branches = new BranchService(new BranchRepository(jdbc), null, null);
     }
 
     @AfterEach
@@ -100,6 +130,51 @@ class DropDownSqlTest {
     @Test
     void rolesAreUsableAndNotFixed() {
         assertThat(lookups.userRoles()).containsExactly(new IdName(2, "Sales"), new IdName(1, "Support"));
+    }
+
+    @Test
+    void paymentModesAreActive() {
+        assertThat(lookups.paymentModes()).containsExactly(
+                new PaymentModeOption(1, "Cash", false, null, false, 1, true, List.of()),
+                new PaymentModeOption(14, "BANQUE MISR", true, 2.5, true, 3, true, List.of()),
+                new PaymentModeOption(16, "CREDIT CARD ONLINE", true, null, true, 2, false, List.of("EGP", "USD")));
+    }
+
+    @Test
+    void statesAreFilteredAndPaged() {
+        StateSearchRequest egypt = new StateSearchRequest(null, null, 20, 1);
+        StateRow cairo = new StateRow(30, "CAI", "Cairo", "Egypt", 20, 1, 1);
+        assertThat(locations.states(branchAdmin, egypt, null, null)).satisfies(page -> {
+            assertThat(page.total()).isEqualTo(2);
+            assertThat(page.payload()).containsExactly(cairo, new StateRow(31, "GZ", "Giza", "Egypt", 20, 1, 1));
+        });
+        assertThat(locations.states(superAdmin, egypt, 2, 1)).satisfies(page -> {
+            assertThat(page.total()).isEqualTo(2);
+            assertThat(page.payload()).extracting(StateRow::id).containsExactly(31);
+        });
+        assertThat(locations.states(companyStaff, egypt, null, null).payload()).containsExactly(cairo);
+        assertThat(locations.states(superAdmin, new StateSearchRequest(" ", "", 0, -1), null, null).total()).isEqualTo(4);
+        assertThat(locations.states(superAdmin, new StateSearchRequest("where", "X", 0, 1), null, null).payload())
+                .containsExactly(new StateRow(33, "X", "Elsewhere", null, 99, 1, 1));
+        assertThat(locations.states(superAdmin, new StateSearchRequest("%", null, 0, -1), null, null).payload()).isEmpty();
+    }
+
+    @Test
+    void citiesAreFilteredAndPaged() {
+        assertThat(locations.cities(branchAdmin, new CitySearch(30, null, null, null, null, 1), null, null)).satisfies(page -> {
+            assertThat(page.total()).isEqualTo(2);
+            assertThat(page.payload()).containsExactly(new CityRow(41, "Cairo", "Egypt", "CAI", 1, 1),
+                    new CityRow(42, "Helwan", "Egypt", "HLW", 1, 1));
+        });
+        assertThat(cities(superAdmin, new CitySearch(null, null, 20, null, null, -1))).containsExactly(41, 42, 43, 44);
+        assertThat(cities(superAdmin, new CitySearch(null, "GZ", 20, "Octo", "SP", 1))).containsExactly(43);
+        assertThat(cities(companyStaff, new CitySearch(30, null, null, null, null, 1))).containsExactly(41);
+        assertThat(locations.cities(superAdmin, new CitySearch(null, null, null, null, null, -1), 2, 3).payload())
+                .extracting(CityRow::cityId).containsExactly(44);
+    }
+
+    private List<Integer> cities(AdminSessionUser user, CitySearch search) {
+        return locations.cities(user, search, null, null).payload().stream().map(CityRow::cityId).toList();
     }
 
     @Test

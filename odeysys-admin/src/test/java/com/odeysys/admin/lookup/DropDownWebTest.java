@@ -2,11 +2,21 @@ package com.odeysys.admin.lookup;
 
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.branch.controller.BranchController;
+import com.odeysys.admin.branch.dto.BranchContact;
+import com.odeysys.admin.branch.dto.BranchDetails;
 import com.odeysys.admin.branch.dto.BranchOption;
 import com.odeysys.admin.branch.service.BranchService;
 import com.odeysys.admin.common.dto.IdName;
 import com.odeysys.admin.config.SecurityConfig;
+import com.odeysys.admin.location.controller.CityController;
+import com.odeysys.admin.location.controller.StateController;
+import com.odeysys.admin.location.dto.CityRow;
+import com.odeysys.admin.location.dto.CitySearch;
+import com.odeysys.admin.location.dto.StateRow;
+import com.odeysys.admin.location.dto.StateSearchRequest;
+import com.odeysys.admin.location.service.LocationService;
 import com.odeysys.admin.lookup.controller.LookupController;
+import com.odeysys.admin.lookup.dto.PaymentModeOption;
 import com.odeysys.admin.lookup.dto.UserTypeOption;
 import com.odeysys.admin.lookup.service.LookupService;
 import com.odeysys.admin.operatingcountry.controller.OperatingCountryController;
@@ -14,6 +24,7 @@ import com.odeysys.admin.operatingcountry.dto.OperatingCountryRow;
 import com.odeysys.admin.operatingcountry.service.OperatingCountryService;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
+import com.odeysys.common.error.exception.NotFoundException;
 import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
@@ -40,8 +51,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The drop-down calls exactly as the staff pages of the frontend send them. */
-@WebMvcTest(controllers = {LookupController.class, OperatingCountryController.class, BranchController.class}, properties = {
+/** The drop-down calls exactly as the staff and agency pages of the frontend send them. */
+@WebMvcTest(controllers = {LookupController.class, OperatingCountryController.class, BranchController.class,
+        StateController.class, CityController.class}, properties = {
         "odeysys.web.allowed-origins=https://admin.example",
         "odeysys.web.correlation-header=X-Correlation-Id",
         "odeysys.security.login-attempts.max-attempts=5",
@@ -67,6 +79,9 @@ class DropDownWebTest {
     private BranchService branchService;
 
     @MockitoBean
+    private LocationService locationService;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -81,9 +96,12 @@ class DropDownWebTest {
     @Test
     void needsASession() throws Exception {
         for (String path : List.of("/Admin2/lookup/userTypeList", "/Admin2/lookup/userRoles",
-                "/Admin2/operatingCountry/?status=1", "/Master2/Branch/lookup/branches?status=1")) {
+                "/Admin2/operatingCountry/?status=1", "/Master2/Branch/lookup/branches?status=1",
+                "/Master2/Branch/201", "/Master2/Branch/B2/contacts", "/Master2/Branch/mappingDetails?branchCode=B2",
+                "/Master2/city/searchCity?status=1", "/Admin2/lookup/paymentModes")) {
             mvc.perform(get(path)).andExpect(status().isTemporaryRedirect());
         }
+        mvc.perform(post("/Master2/state/search?status=1")).andExpect(status().isTemporaryRedirect());
     }
 
     @Test
@@ -95,6 +113,44 @@ class DropDownWebTest {
                 .andExpect(content().string("[{\"id\":4,\"value\":\"StaffUser\"}]"));
         mvc.perform(get("/Admin2/lookup/userRoles").session(session))
                 .andExpect(content().string("[{\"id\":2,\"name\":\"Sales\"}]"));
+    }
+
+    @Test
+    void agencyForm() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(lookupService.paymentModes()).thenReturn(List.of(new PaymentModeOption(1, "Cash", false, null, false, 3, true, List.of())));
+        mvc.perform(get("/Admin2/lookup/paymentModes").session(session)).andExpect(content().string("[{\"id\":1,\"name\":\"Cash\","
+                + "\"paymentGateway\":false,\"surchargePercent\":null,\"bankCharge\":false,\"usageScope\":3,"
+                + "\"supportsAllCurrencies\":true,\"supportedCurrencies\":[]}]"));
+        when(branchService.get(any(), eq(201))).thenReturn(new BranchDetails(201, "B2", "Cairo", 20, "Egypt", "Cairo", 1));
+        mvc.perform(get("/Master2/Branch/201").session(session)).andExpect(content().string("{\"branchId\":201,\"branchCode\":\"B2\","
+                + "\"branchName\":\"Cairo\",\"countryId\":20,\"countryName\":\"Egypt\",\"cityName\":\"Cairo\",\"approvalStatus\":1}"));
+        when(branchService.get(any(), eq(9))).thenThrow(new NotFoundException("none"));
+        mvc.perform(get("/Master2/Branch/9").session(session)).andExpect(status().isNotFound());
+        when(branchService.contacts(any(), eq("B2"))).thenReturn(List.of(new BranchContact("Desk", "d@x.com", "1")));
+        mvc.perform(get("/Master2/Branch/B2/contacts").session(session))
+                .andExpect(content().string("[{\"name\":\"Desk\",\"email\":\"d@x.com\",\"phoneNumber\":\"1\"}]"));
+        when(branchService.suppliers(any(), eq("B2"))).thenReturn(List.of());
+        mvc.perform(get("/Master2/Branch/mappingDetails?branchCode=B2").session(session)).andExpect(content().string("[]"));
+    }
+
+    @Test
+    void statesAndCities() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(locationService.states(any(), eq(new StateSearchRequest(null, null, 20, 1)), isNull(), isNull()))
+                .thenReturn(new PaginatedResponse<>(List.of(new StateRow(30, "CAI", "Cairo", "Egypt", 20, 1, 1)), 1));
+        mvc.perform(post("/Master2/state/search?status=1").session(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":1,\"countryId\":20}")).andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"id\":30,\"code\":\"CAI\",\"name\":\"Cairo\",\"countryName\":\"Egypt\","
+                        + "\"countryId\":20,\"approvalStatus\":1,\"status\":1}],\"total\":1}"));
+        mvc.perform(post("/Master2/state/search").session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"countryId\":20}")).andExpect(status().isBadRequest());
+        when(locationService.cities(any(), eq(new CitySearch(30, null, null, null, null, 1)), isNull(), isNull()))
+                .thenReturn(new PaginatedResponse<>(List.of(new CityRow(41, "Cairo", "Egypt", "CAI", 1, 1)), 1));
+        mvc.perform(get("/Master2/city/searchCity?status=1&stateId=30").session(session)).andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"cityId\":41,\"cityName\":\"Cairo\",\"countryName\":\"Egypt\","
+                        + "\"cityCode\":\"CAI\",\"status\":1,\"approvalStatus\":1}],\"total\":1}"));
+        mvc.perform(get("/Master2/city/searchCity").session(session)).andExpect(status().isBadRequest());
     }
 
     @Test

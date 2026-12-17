@@ -1,6 +1,9 @@
 package com.odeysys.admin.branch.controller;
 
+import com.odeysys.admin.agency.dto.AgencySupplier;
 import com.odeysys.admin.auth.model.AdminSessionUser;
+import com.odeysys.admin.branch.dto.BranchContact;
+import com.odeysys.admin.branch.dto.BranchDetails;
 import com.odeysys.admin.branch.dto.BranchOption;
 import com.odeysys.admin.branch.dto.BranchesByCountryRequest;
 import com.odeysys.admin.branch.service.BranchService;
@@ -9,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,7 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Branches; same paths and bodies as legacy {@code BranchControllerV2}. Only the drop-downs are ported. */
+/** Branches; same paths and bodies as legacy {@code BranchControllerV2}. Only the drop-downs and what the agency
+ * form needs are ported. */
 @RestController
 @RequestMapping("/Master2/Branch")
 @RequiredArgsConstructor
@@ -30,6 +35,22 @@ public class BranchController {
     public List<BranchOption> branches(@AuthenticationPrincipal AdminSessionUser user,
                                        @RequestParam(defaultValue = "1") int status) {
         return branchService.branches(user, status);
+    }
+
+    @GetMapping("/{branchId}")
+    public BranchDetails get(@AuthenticationPrincipal AdminSessionUser user, @PathVariable int branchId) {
+        return branchService.get(user, branchId);
+    }
+
+    @GetMapping("/{branchCode}/contacts")
+    public List<BranchContact> contacts(@AuthenticationPrincipal AdminSessionUser user, @PathVariable String branchCode) {
+        return branchService.contacts(user, branchCode);
+    }
+
+    /** The suppliers and accounts an agency of the branch can get. */
+    @GetMapping("/mappingDetails")
+    public List<AgencySupplier> suppliers(@AuthenticationPrincipal AdminSessionUser user, @RequestParam String branchCode) {
+        return branchService.suppliers(user, branchCode);
     }
 
     @PostMapping("/operatingCountry")

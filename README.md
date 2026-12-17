@@ -159,6 +159,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | User lock (`/Admin2/UserLockManager`) | `GET checkStatus?id`, `PATCH unlockUser?id` (staff and agents) |
 | Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
 | Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
+| Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -225,6 +226,11 @@ webp, jpg, jpeg, png, logos gif, png, jpg, jpeg, webp; `TT_ORG_DOCUMENTS.NAME` i
 supplier without a description is kept (legacy dropped it). The search-limit flag counts for a new agency too (legacy
 always stored 1); legacy's Redis copy of the limits is not refreshed here, only by its own scheduler. The audit rows leave
 out the bank accounts, and the copies of the two e-mails to a new owner have the password masked.
+Lists of the agency form: a branch, its contacts and its suppliers are 404 for a branch that is not the user's or does not
+exist (legacy: any branch, and 200 with an empty body); `mappingDetails` ignores `parentOrgId`, which the frontend never
+sends, and preselects every active supplier that works with PCCs (legacy: some of them only with an active account).
+States and cities bind their values (legacy concatenated them), `%` and `_` are plain characters, and come in the order
+they were added; company staff see only those they approve, as in legacy.
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

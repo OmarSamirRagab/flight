@@ -13,7 +13,12 @@ import com.odeysys.admin.agency.dto.AgencySupplier;
 import com.odeysys.admin.agency.dto.AgencySupplier.Credential;
 import com.odeysys.admin.agency.repository.AgencyDetailsRepository;
 import com.odeysys.admin.agency.service.AgencyDetailsService;
+import com.odeysys.admin.agency.service.BranchSuppliers;
 import com.odeysys.admin.auth.model.AdminSessionUser;
+import com.odeysys.admin.branch.dto.BranchContact;
+import com.odeysys.admin.branch.dto.BranchDetails;
+import com.odeysys.admin.branch.repository.BranchRepository;
+import com.odeysys.admin.branch.service.BranchService;
 import com.odeysys.common.error.exception.NotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +43,7 @@ class AgencyDetailsSqlTest {
     private EmbeddedDatabase database;
     private JdbcClient jdbc;
     private AgencyDetailsService service;
+    private BranchService branches;
 
     private static AdminSessionUser user(int id, int type) {
         return AdminSessionUser.builder().userId(id).userType(type).userAlias("user" + id).build();
@@ -135,7 +141,10 @@ class AgencyDetailsSqlTest {
                 "INSERT INTO TT_ORG_TICKET_PCC_MAP VALUES ('BR1', 1, 501, 1), ('BR1', 2, 503, 1), ('BR1', 3, 503, 1)",
                 "INSERT INTO TT_ORG_AUTO_REISSUE_CREDENTIALS VALUES ('AGN1', 501), ('AGN1', 502), ('AGN1', 601)")
                 .forEach(sql -> jdbc.sql(sql).update());
-        service = new AgencyDetailsService(new AgencyDetailsRepository(jdbc));
+        AgencyDetailsRepository organizations = new AgencyDetailsRepository(jdbc);
+        BranchSuppliers suppliers = new BranchSuppliers(organizations);
+        service = new AgencyDetailsService(organizations, suppliers);
+        branches = new BranchService(new BranchRepository(jdbc), organizations, suppliers);
     }
 
     @AfterEach
@@ -187,6 +196,44 @@ class AgencyDetailsSqlTest {
                         new Credential(601, "Air", 1, null, null, null, false, false)), false, true),
                 new AgencySupplier(3, "Off", "OTHER", null, 0, List.of(), List.of(
                         new Credential(701, "Off", 1, null, null, null, false, false)), false, false));
+    }
+
+    @Test
+    void offersTheSuppliersOfTheBranchToANewAgency() {
+        assertThat(branches.suppliers(user(6, 6), "BR1")).containsExactly(
+                new AgencySupplier(1, "Galileo", "GDS", "gds", 1, null, List.of(
+                        new Credential(501, "PCC A", 1, "S", "", "branch", false, true),
+                        new Credential(502, "PCC B", 0, "S", "Boss", "", false, true),
+                        new Credential(503, "PCC C", 1, "T", null, null, false, true)), false, true),
+                new AgencySupplier(2, "SomeAir", "OTHER", "air", 1, null, List.of(
+                        new Credential(601, "Air", 1, null, null, null, false, false)), false, true),
+                new AgencySupplier(3, "Off", "OTHER", null, 0, null, List.of(
+                        new Credential(701, "Off", 1, null, null, null, false, false)), false, false));
+        jdbc.sql("UPDATE TT_TS_SUPPLIER_CREDENTIAL SET STATUS = 0 WHERE CREDENTIAL_ID = 601").update();
+        assertThat(branches.suppliers(SUPER_ADMIN, "BR1")).extracting(AgencySupplier::checked).containsExactly(true, false, false);
+        assertThat(branches.suppliers(SUPER_ADMIN, "BR2")).isEmpty();
+    }
+
+    @Test
+    void readsABranchAndItsContacts() {
+        jdbc.sql("UPDATE TT_ORGANIZATION SET COUNTRY_ID = 20, CITY_ID = 40, APPROVAL_STATUS = 1 WHERE ORGANIZATION_ID = 'BR1'").update();
+        jdbc.sql("INSERT INTO TT_ORG_CONTACTS VALUES ('BR1', 1, 'Desk', 'd@x.com', '+20-300', NULL)").update();
+        assertThat(branches.get(user(6, 6), 101))
+                .isEqualTo(new BranchDetails(101, "BR1", "Cairo", 20, "Egypt", "Cairo City", 1));
+        assertThat(branches.get(SUPER_ADMIN, 102)).isEqualTo(new BranchDetails(102, "BR2", "Giza", null, null, null, null));
+        assertThat(branches.contacts(user(6, 6), "BR1")).containsExactly(new BranchContact("Desk", "d@x.com", "+20-300"));
+        assertThat(branches.contacts(SUPER_ADMIN, "BR2")).isEmpty();
+    }
+
+    @Test
+    void refusesOtherBranches() {
+        AdminSessionUser cairo = user(6, 6);
+        assertThatThrownBy(() -> branches.get(cairo, 102)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> branches.contacts(cairo, "BR2")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> branches.suppliers(cairo, "BR2")).isInstanceOf(NotFoundException.class);
+        // an agency is not a branch
+        assertThatThrownBy(() -> branches.get(SUPER_ADMIN, 201)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> branches.contacts(SUPER_ADMIN, "AGN1")).isInstanceOf(NotFoundException.class);
     }
 
     @Test

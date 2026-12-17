@@ -1,5 +1,7 @@
 package com.odeysys.admin.branch.repository;
 
+import com.odeysys.admin.agency.model.AgencyScope;
+import com.odeysys.admin.branch.dto.BranchDetails;
 import com.odeysys.admin.branch.dto.BranchOption;
 import com.odeysys.admin.common.dto.IdName;
 import lombok.RequiredArgsConstructor;
@@ -9,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 /** Organizations of type 2 ({@code TT_ORGANIZATION}) with their group; its parent is the operating country. */
 @Repository
@@ -38,6 +41,35 @@ public class BranchRepository {
         return jdbc.sql(sql + " ORDER BY g.GROUP_NAME, g.GROUP_ID").params(params)
                 .query((rs, i) -> new BranchOption(rs.getString(1), rs.getString(2), rs.getInt(3)))
                 .list();
+    }
+
+    /** {@code scope}: the branches the user works for. */
+    public Optional<BranchDetails> find(int branchId, AgencyScope scope) {
+        List<Object> params = new ArrayList<>(List.of(branchId));
+        String sql = """
+                SELECT g.GROUP_ID, o.ORGANIZATION_ID, g.GROUP_NAME, o.COUNTRY_ID, c.COUNTRY_NAME, t.CITY_NAME, o.APPROVAL_STATUS
+                FROM TT_ORGANIZATION o JOIN TT_USER_GROUP g ON g.GROUP_ID = o.GROUP_ID
+                LEFT JOIN TT_COUNTRY c ON c.COUNTRY_ID = o.COUNTRY_ID
+                LEFT JOIN TT_CITY t ON t.CITY_ID = o.CITY_ID
+                WHERE o.ORGANIZATION_TYPE = 2 AND g.GROUP_ID = ?""" + inScope(scope, params);
+        return jdbc.sql(sql).params(params)
+                .query((rs, i) -> new BranchDetails(rs.getInt(1), rs.getString(2), rs.getString(3),
+                        rs.getObject(4, Integer.class), rs.getString(5), rs.getString(6), rs.getObject(7, Integer.class)))
+                .optional();
+    }
+
+    public boolean exists(String code, AgencyScope scope) {
+        List<Object> params = new ArrayList<>(List.of(code));
+        String sql = "SELECT COUNT(*)" + FROM + " AND o.ORGANIZATION_ID = ?" + inScope(scope, params);
+        return jdbc.sql(sql).params(params).query(Long.class).single() > 0;
+    }
+
+    private static String inScope(AgencyScope scope, List<Object> params) {
+        if (scope.branchesOfUserId() == null) {
+            return "";
+        }
+        params.add(scope.branchesOfUserId());
+        return " AND EXISTS (SELECT 1 FROM TT_GROUP_USER_MAPPING m WHERE m.GROUP_ID = g.GROUP_ID AND m.USER_ID = ?)";
     }
 
     /** Active and approved branches, by name. */

@@ -29,9 +29,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,11 +43,11 @@ public class AgencyDetailsService {
     private static final int LOGO = 1;
     private static final int BOOKING = 1;
     private static final int TOP_UP = 2;
-    private static final int SEARCH_PCC = 0;
     /** Banque Misr and Credit Agricole, the payment modes that take a bank charge. */
     private static final Set<Integer> BANKS = Set.of(14, 16);
 
     private final AgencyDetailsRepository agencies;
+    private final BranchSuppliers branchSuppliers;
 
     public AgencyDetails get(AdminSessionUser user, int agencyId) {
         Organization agency = agencies.find(agencyId, AgencyScope.of(user))
@@ -133,47 +130,15 @@ public class AgencyDetailsService {
                 .collect(Collectors.toSet());
         Map<Integer, Pcc> usedAccounts = agencies.findPccs(code).stream()
                 .collect(Collectors.toMap(Pcc::credentialId, pcc -> pcc, (first, second) -> first));
-        List<Pcc> branchPccs = agencies.findPccs(branchCode);
-        List<Pcc> branchRoutePccs = agencies.findRoutePccs(branchCode);
-        return agencies.findFlightSuppliers(branchCode).stream().map(link -> {
-            boolean gds = link.credentialId() == null;
-            boolean reissue = ReissueSuppliers.autoReissueAllowed(link.supplierName());
-            List<Credential> accounts = gds ? gdsAccounts(link.supplierId(), branchPccs, branchRoutePccs, reissue)
-                    : List.of(new Credential(link.credentialId(), link.credentialName(), link.credentialStatus(), null, null,
-                            null, false, reissue));
-            return new AgencySupplier(link.supplierId(), link.supplierName(), gds ? "GDS" : "OTHER", link.description(),
-                    link.supplierStatus(),
+        return branchSuppliers.of(branchCode).stream().map(supplier -> {
+            List<Credential> accounts = supplier.credentialList();
+            return new AgencySupplier(supplier.supplierId(), supplier.supplierName(), supplier.supplierType(),
+                    supplier.description(), supplier.supplierStatus(),
                     accounts.stream().map(Credential::credentialId).filter(usedAccounts::containsKey).distinct().sorted()
                             .toList(),
                     accounts.stream().map(account -> asUsed(account, usedAccounts.get(account.credentialId()))).toList(),
-                    false, used.contains(link.supplierId()));
+                    false, used.contains(supplier.supplierId()));
         }).toList();
-    }
-
-    /** An account once, plus a ticketing entry when it only tickets given airlines or routes. */
-    private static List<Credential> gdsAccounts(Integer supplierId, List<Pcc> pccs, List<Pcc> routePccs, boolean reissue) {
-        Map<Integer, Credential> accounts = new LinkedHashMap<>();
-        Set<Integer> ticketing = new HashSet<>();
-        for (Pcc pcc : pccs) {
-            if (!supplierId.equals(pcc.supplierId())) {
-                continue;
-            }
-            boolean search = pcc.codeType() == SEARCH_PCC;
-            if (!search) {
-                ticketing.add(pcc.credentialId());
-            }
-            accounts.putIfAbsent(pcc.credentialId(), new Credential(pcc.credentialId(), pcc.credentialName(),
-                    pcc.credentialStatus(), search ? "S" : "T", pcc.managerName() == null ? "" : pcc.managerName(),
-                    pcc.description() == null ? "" : pcc.description(), false, reissue));
-        }
-        List<Credential> all = new ArrayList<>(accounts.values());
-        for (Pcc pcc : routePccs) {
-            if (supplierId.equals(pcc.supplierId()) && ticketing.add(pcc.credentialId())) {
-                all.add(new Credential(pcc.credentialId(), pcc.credentialName(), pcc.credentialStatus(), "T", null, null,
-                        false, reissue));
-            }
-        }
-        return all;
     }
 
     /** The agency has its own manager and description for an account it uses. */
