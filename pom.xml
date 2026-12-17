@@ -20,6 +20,8 @@
 
     <modules>
         <module>odeysys-common</module>
+        <!-- Direct GDS suppliers (Galileo, Sabre, Amadeus, AirBlue). Removable: delete the module and its pom lines. -->
+        <module>odeysys-gds</module>
         <module>odeysys-portal</module>
         <!-- <module>odeysys-admin</module>  added later, same pattern as odeysys-portal -->
     </modules>
@@ -37,6 +39,11 @@
             <dependency>
                 <groupId>com.odeysys</groupId>
                 <artifactId>odeysys-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.odeysys</groupId>
+                <artifactId>odeysys-gds</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
