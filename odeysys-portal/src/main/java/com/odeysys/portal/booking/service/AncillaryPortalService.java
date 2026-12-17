@@ -90,11 +90,15 @@ public class AncillaryPortalService {
         return date == null ? null : date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
 
-    /** The extras chosen so far, signatures checked against the flight token. */
-    public SelectedExtras selectedExtras(String flightToken, List<PassengerData> passengers) {
-        return selectedExtrasService.select(flightToken.trim(), passengers.stream()
+    private SelectedExtras selectedExtras(String flightToken, List<PassengerData> passengers) {
+        return selectedExtrasService.select(flightToken.trim(), quotes(passengers));
+    }
+
+    /** What the passengers chose, as the browser sent it (see {@link SelectedExtrasService#select}). */
+    static List<SelectedExtrasService.PassengerQuote> quotes(List<PassengerData> passengers) {
+        return passengers.stream().filter(Objects::nonNull)
                 .map(p -> new SelectedExtrasService.PassengerQuote(p.passengerType(), p.leadPassenger(),
-                        p.passengerRefID(), p.flightServiceQuote())).toList());
+                        p.passengerRefID(), p.flightServiceQuote())).toList();
     }
 
     private static List<PassengerData> passengers(ExtrasRequest request) {

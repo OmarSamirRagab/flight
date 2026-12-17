@@ -14,8 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Fare recheck before booking or holding; same paths as legacy {@code BookingControllerV2}. Both answer the same until
- * the supplier fare check is ported (see {@link FareRecheckService}).
+ * Fare recheck before booking or holding; same paths as legacy {@code BookingControllerV2}. Both behave the same (see
+ * {@link FareRecheckService}).
  */
 @RestController
 @RequestMapping("/v2/booking")

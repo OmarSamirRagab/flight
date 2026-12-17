@@ -2,36 +2,37 @@ package com.odeysys.common.flight.client;
 
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.FlightOffer;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
+
+import java.util.Map;
 
 /**
  * Fare recheck with the supplier before booking (legacy {@code NDCFareCheckAncillariesOperation}, NDC integration
  * service V2 {@code POST {NDC_URL}/api/v2/Ancillary/FareCheck}): the supplier re-prices the confirmed offer together
- * with the selected ancillaries.
- * <p>
- * Not implemented yet: legacy called it only when the ssr-quote step had set {@code fareCheckAncillariesRequired},
- * and bundles, ancillaries and seats are not ported. {@code FareRecheckService} prices the stored offer again without
- * the supplier until then.
+ * with the selected baggage, meals and seats. Called only when ssr-quote said so
+ * ({@link ConfirmedFlight#fareCheckRequired()}) and something was selected.
  */
 public interface FareCheckConnector {
 
     boolean supportsFareCheck(SupplierAccount account);
 
-    /**
-     * @param flight the confirmed flight (offer state, current response id, selected extras once they are ported)
-     * @return the re-priced offer, not priced by the agency rules, or {@link FareCheck#failed(String)}
-     */
-    FareCheck fareCheck(SupplierAccount account, ConfirmedFlight flight, String correlationId);
+    /** @param flight the confirmed flight with the latest offer and response ids */
+    AncillaryConnector.Answer<FareCheck> fareCheck(SupplierAccount account, ConfirmedFlight flight,
+                                                   SelectedExtras extras, String agencyCurrency, String correlationId);
 
     /**
-     * @param offer      the supplier's offer after the check, null on failure
-     * @param responseId the supplier response id to continue from
-     * @param error      why the check failed (for the log only), else null
+     * @param offer       the supplier's offer after the check without the extras, not priced by the agency rules
+     * @param offerId     the supplier offer id to continue from
+     * @param responseId  the supplier response id to continue from
+     * @param extraPrices the confirmed prices of the extras, supplier currency
+     * @param rate        supplier to agency currency
      */
-    record FareCheck(FlightOffer offer, String responseId, String error) {
+    record FareCheck(FlightOffer offer, String offerId, String responseId, Map<ExtraKey, Double> extraPrices,
+                     double rate) {
+    }
 
-        public static FareCheck failed(String error) {
-            return new FareCheck(null, null, error);
-        }
+    /** @param flightId segment or journey id; @param code service code or seat code */
+    record ExtraKey(String passengerRefId, String flightId, String code) {
     }
 }

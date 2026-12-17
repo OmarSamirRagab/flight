@@ -1,6 +1,7 @@
 package com.odeysys.portal.booking.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.odeysys.common.flight.service.SelectedExtrasService.RepricedPassenger;
 import com.odeysys.portal.flight.dto.Money;
 import com.odeysys.portal.flight.dto.OffersResponse;
 
@@ -11,12 +12,13 @@ import java.util.List;
  *
  * @param fareStatus                    0 up, 1 down, 2 equal (legacy {@code FareStatus})
  * @param flight                        the re-priced offer as a search result, only when the price changed
- * @param passengerFareCheckAncillaries the supplier's new ancillary prices; null until ancillaries are ported
+ * @param passengerFareCheckAncillaries the new prices of the chosen bags and meals, only when the supplier
+ *                                      changed the fare or an extra
  */
 public record FareRecheckResponse(
         Money oldPrice,
         Money currentPrice,
         Integer fareStatus,
         @JsonInclude(JsonInclude.Include.NON_NULL) OffersResponse flight,
-        @JsonInclude(JsonInclude.Include.NON_NULL) List<Object> passengerFareCheckAncillaries) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<RepricedPassenger> passengerFareCheckAncillaries) {
 }

@@ -1,6 +1,9 @@
 package com.odeysys.common.flight.client.ndc;
 
 import com.odeysys.common.flight.client.AncillaryConnector;
+import com.odeysys.common.flight.client.FareCheckConnector;
+import com.odeysys.common.flight.model.ConfirmedFlight;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.SupplierOfferState;
 import com.odeysys.common.flight.model.TripType;
@@ -23,18 +26,20 @@ import java.util.stream.Collectors;
 
 /**
  * Extras through the NDC integration service: port of ttesb-tt {@code NDCGetBundlesOperation} (V1 and V2) and
- * {@code NDCGetSeatMapOperation} and {@code NDCGetAncillariesOperation} (V2 only). Legacy sent
+ * {@code NDCGetSeatMapOperation} and {@code NDCGetAncillariesOperation} (V2 only), and of the fare
+ * check {@code NDCFareCheckAncillariesOperation}. Legacy sent
  * these calls without a timeout; the credential's fare-confirm timeouts are used.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class NdcAncillaryConnector implements AncillaryConnector {
+public class NdcAncillaryConnector implements AncillaryConnector, FareCheckConnector {
 
     static final String BUNDLES_V1_PATH = "/api/bundles/GetOfferBundles";
     static final String BUNDLES_V2_PATH = "/api/V2/bundles/GetOfferBundles";
     static final String SEAT_MAP_PATH = "/api/v2/SeatMap/Seat";
     static final String ANCILLARY_PATH = "/api/v2/Ancillary/GetAncillary";
+    static final String FARE_CHECK_PATH = "/api/v2/Ancillary/FareCheck";
     static final String MSG_NO_ANCILLARIES = "Ancillaries are not supported for the selected flight.";
     static final String MSG_NO_SEAT_MAP = "The seat map is not supported for the selected flight.";
 
@@ -75,6 +80,39 @@ public class NdcAncillaryConnector implements AncillaryConnector {
         return post(account, call, ANCILLARY_PATH, extrasRequest(call), NdcAncillaryApi.AncillaryResponse.class,
                 response -> NdcAncillaryMapper.map(response, tripType,
                         factor(account, call, NdcAncillaryMapper.currency(response))));
+    }
+
+    @Override
+    public boolean supportsFareCheck(SupplierAccount account) {
+        return NdcShoppingConnector.V2_SUPPLIERS.contains(account.supplierName());
+    }
+
+    @Override
+    public Answer<FareCheck> fareCheck(SupplierAccount account, ConfirmedFlight flight, SelectedExtras extras,
+                                       String agencyCurrency, String correlationId) {
+        SupplierOfferState state = flight.offer().state();
+        Call call = new Call(state, null, null, List.of(), agencyCurrency, correlationId);
+        Answer<Optional<FareCheck>> answer = post(account, call, FARE_CHECK_PATH, NdcFareCheck.request(flight, extras),
+                NdcFareCheck.Response.class, response -> {
+                    NdcFareCheck.Offer offer = response.selectedOffer();
+                    if (offer == null || offer.offerId() == null || response.responseId() == null
+                            || offer.priceDetails() == null || offer.priceDetails().totalAmount() == null) {
+                        return Optional.empty();
+                    }
+                    String currency = offer.priceDetails().totalAmount().currency();
+                    BigDecimal rate = rate(account, call, currency).orElseThrow(() -> new NoRateException(currency));
+                    return NdcOfferMapper.map(NdcFareCheck.asSearchResponse(response), NdcFareCheck.asOffer(offer),
+                                    new NdcOfferMapper.Context(account, state.serviceSupplier(), state.market(),
+                                            flight.query(), agencyCurrency, rate, NdcShoppingConnector.NAME,
+                                            NdcShoppingConnector.lcc(state.serviceSupplier())))
+                            .map(mapped -> new FareCheck(NdcFareCheck.withoutExtras(mapped, offer.priceDetails(),
+                                    rate.doubleValue(), flight.offer()), offer.offerId(), response.responseId(),
+                                    NdcFareCheck.prices(response), rate.doubleValue()));
+                });
+        if (answer.value() == null) {
+            return new Answer<>(null, answer.rejection(), answer.failure());
+        }
+        return answer.value().map(Answer::of).orElseGet(() -> Answer.failed("Fare-check answer without a usable offer"));
     }
 
     /** 1 when nothing has a price. */

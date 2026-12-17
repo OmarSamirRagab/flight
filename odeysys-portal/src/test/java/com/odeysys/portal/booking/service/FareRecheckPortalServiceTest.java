@@ -2,11 +2,13 @@ package com.odeysys.portal.booking.service;
 
 import com.odeysys.common.error.exception.BadRequestException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.dto.ServiceQuote;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.ConfirmedOfferFlags;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.FlightSearchQuery;
 import com.odeysys.common.flight.model.PaxType;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierOfferState;
 import com.odeysys.common.flight.model.TripType;
 import com.odeysys.common.flight.repository.FlightTokenStore;
@@ -14,6 +16,8 @@ import com.odeysys.common.flight.service.ConfirmedFlightLoader;
 import com.odeysys.common.flight.service.FareRecheckService;
 import com.odeysys.common.flight.service.PassengerDetailsService;
 import com.odeysys.common.flight.service.PaxFareRuleService;
+import com.odeysys.common.flight.service.QuoteSigner;
+import com.odeysys.common.flight.service.SelectedExtrasService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.booking.dto.FareRecheckRequest;
 import com.odeysys.portal.booking.dto.FareRecheckResponse;
@@ -24,10 +28,12 @@ import com.odeysys.portal.flight.service.FlightLookupService;
 import com.odeysys.portal.flight.service.SearchResponseMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -40,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -47,7 +54,9 @@ import static org.mockito.Mockito.when;
 class FareRecheckPortalServiceTest {
 
     private final JsonMapper jsonMapper = JsonMapper.builder()
-            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
+            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
+    private final QuoteSigner signer = new QuoteSigner("secret", Duration.ofMinutes(20));
     private FlightTokenStore tokenStore;
     private FareRecheckService recheckService;
     private FareRecheckPortalService service;
@@ -63,7 +72,8 @@ class FareRecheckPortalServiceTest {
         PassengerDetailsPortalService passengerDetails = new PassengerDetailsPortalService(
                 new ConfirmedFlightLoader(tokenStore), mock(PaxFareRuleService.class),
                 mock(PassengerDetailsService.class), mock(FinancialService.class), mapper, true, 0);
-        service = new FareRecheckPortalService(passengerDetails, recheckService, mapper);
+        service = new FareRecheckPortalService(passengerDetails, recheckService,
+                new SelectedExtrasService(signer, jsonMapper), mapper);
     }
 
     private static PortalSessionUser user(int roundUpStatus) {
@@ -98,8 +108,8 @@ class FareRecheckPortalServiceTest {
     /** The token holds {@code stored}; the recheck re-prices it to {@code repriced}. */
     private void stored(ConfirmedFlight stored, FlightOffer repriced) {
         when(tokenStore.find("TOK", "AGN1", 5)).thenReturn(Optional.of(stored));
-        when(recheckService.recheck(any(), eq("TOK"), eq(stored), any()))
-                .thenReturn(new FareRecheckService.Outcome(stored, stored.withOffer(repriced)));
+        when(recheckService.recheck(any(), eq("TOK"), eq(stored), any(), any())).thenAnswer(call ->
+                new FareRecheckService.Outcome(stored, stored.withOffer(repriced), call.getArgument(3), false));
     }
 
     private static FareRecheckRequest request() {
@@ -204,7 +214,7 @@ class FareRecheckPortalServiceTest {
 
         service.recheck(user(1), " TOK ", request(), FareRecheckService.Mode.HOLD);
 
-        verify(recheckService).recheck(any(), eq("TOK"), eq(flight), eq(FareRecheckService.Mode.HOLD));
+        verify(recheckService).recheck(any(), eq("TOK"), eq(flight), any(), eq(FareRecheckService.Mode.HOLD));
     }
 
     @Test
@@ -217,5 +227,68 @@ class FareRecheckPortalServiceTest {
 
         assertThat(json).isEqualTo("{\"oldPrice\":{\"amount\":101.00,\"currency\":\"EGP\"},"
                 + "\"currentPrice\":{\"amount\":101.00,\"currency\":\"EGP\"},\"fareStatus\":2}");
+    }
+
+    /** A request with a bag of 20.5, signed the way the server signs a re-priced one. */
+    private FareRecheckRequest requestWithBag(String amount) {
+        ServiceQuote.BaggageMeta bag = new ServiceQuote.BaggageMeta(null, 0, null, "20.50", false, null, null, null,
+                "Bag", "B20", "20 KG", 2, null, null, null, null, 1, 0, "CAI", "JED", true, "S1", 0, null);
+        SelectedExtrasService.RepricedExtra signed = new SelectedExtrasService(signer, jsonMapper).repriced("TOK",
+                new SelectedExtras(List.of(new SelectedExtras.PassengerExtras("T1", PaxType.ADT, true, List.of(),
+                        List.of(bag), List.of(), List.of())))).getFirst().ancillaries().getFirst();
+        Map<String, Object> meta = Map.of("ssrCode", "B20", "amount", amount, "actualAmount", 2.0, "flightId", "S1",
+                "isBaggagePerSegment", true, "origin", "CAI", "destination", "JED", "expiresAt", signed.expiresAt(),
+                "signature", signed.signature());
+        Object quote = Map.of("currency", "EGP", "flightServiceQuote", Map.of("baggage", Map.of("onwardJourney",
+                Map.of("options", List.of(Map.of("baggagePrice", 20.5, "baggageMetaData", meta))))));
+        return new FareRecheckRequest(List.of(new PassengerData(1, 1, 0, new PassengerName("John", "Doe"), true,
+                "1990-05-01", "j@x", null, null, "EG", null, null, null, null, quote, "T1")));
+    }
+
+    @Test
+    void signedExtrasAreAddedToBothPrices() {
+        FlightOffer offer = offer("100", "0");
+        stored(flight(TripType.ONE_WAY, offer, "5"), offer);
+
+        FareRecheckResponse response = service.recheck(user(1), "TOK", requestWithBag("20.50"),
+                FareRecheckService.Mode.BOOK);
+
+        assertThat(response.oldPrice().amount()).isEqualByComparingTo("126.50");
+        assertThat(response.currentPrice().amount()).isEqualByComparingTo("126.50");
+        assertThat(response.fareStatus()).isEqualTo(2);
+        assertThat(service.recheck(user(0), "TOK", requestWithBag("20.50"), FareRecheckService.Mode.BOOK).oldPrice()
+                .amount()).isEqualByComparingTo("127");
+    }
+
+    @Test
+    void aChangedExtraPriceIsRefusedBeforeTheRecheck() {
+        FlightOffer offer = offer("100", "0");
+        stored(flight(TripType.ONE_WAY, offer, "5"), offer);
+        assertThatThrownBy(() -> service.recheck(user(1), "TOK", requestWithBag("1.00"), FareRecheckService.Mode.BOOK))
+                .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(400));
+        verify(recheckService, never()).recheck(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void newSupplierPricesOfTheExtrasAreReturnedSigned() {
+        FlightOffer offer = offer("100", "0");
+        ConfirmedFlight stored = flight(TripType.ONE_WAY, offer, "5");
+        when(tokenStore.find("TOK", "AGN1", 5)).thenReturn(Optional.of(stored));
+        when(recheckService.recheck(any(), eq("TOK"), eq(stored), any(), any())).thenAnswer(call -> {
+            SelectedExtras.PassengerExtras p = ((SelectedExtras) call.getArgument(3)).passengers().getFirst();
+            return new FareRecheckService.Outcome(stored, stored, new SelectedExtras(List.of(
+                    new SelectedExtras.PassengerExtras("T1", p.type(), true, List.of(),
+                            List.of(p.baggage().getFirst().withPrice("30.00", 3)), List.of(), List.of()))), true);
+        });
+
+        FareRecheckResponse response = service.recheck(user(1), "TOK", requestWithBag("20.50"),
+                FareRecheckService.Mode.BOOK);
+
+        assertThat(response.currentPrice().amount()).isEqualByComparingTo("136.00");
+        assertThat(response.fareStatus()).isZero();
+        String json = jsonMapper.writeValueAsString(response.passengerFareCheckAncillaries());
+        assertThat(json).startsWith("[{\"passengerRefId\":\"T1\",\"ancillaries\":[{\"route\":\"CAI/JED\","
+                + "\"ancillaryCode\":\"B20\",\"ancillaryType\":\"Baggage\",\"amount\":\"30.00\","
+                + "\"actualAmount\":3.0,\"expiresAt\":");
     }
 }

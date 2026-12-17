@@ -50,6 +50,34 @@ public class SelectedExtrasService {
         return new SelectedExtras(passengers.stream().map(p -> passenger(flightToken, p)).toList());
     }
 
+    /** A bag or meal at a new price, for the browser to replace the chosen one's (legacy {@code FareCheckAncillaries}). */
+    public record RepricedExtra(String route, String ancillaryCode, String ancillaryType, String amount,
+                                double actualAmount, long expiresAt, String signature) {
+    }
+
+    /** Legacy {@code PassengerFareCheckAncillariesDto}. */
+    public record RepricedPassenger(String passengerRefId, List<RepricedExtra> ancillaries) {
+    }
+
+    /** Every passenger's bags and meals, signed again. Seats are not in the legacy answer. */
+    public List<RepricedPassenger> repriced(String flightToken, SelectedExtras extras) {
+        long expiresAt = signer.expiresAt();
+        List<RepricedPassenger> result = new ArrayList<>();
+        for (PassengerExtras p : extras.passengers()) {
+            List<RepricedExtra> items = new ArrayList<>();
+            p.baggage().forEach(bag -> items.add(new RepricedExtra(bag.origin() + "/" + bag.destination(),
+                    bag.ssrCode(), "Baggage", bag.amount(), bag.actualAmount(), expiresAt,
+                    QuoteSignatures.sign(signer, flightToken, bag.withExpiry(expiresAt)))));
+            p.meals().forEach(meal -> items.add(new RepricedExtra(meal.segmentCode(), meal.mealCode(), "Meal",
+                    meal.mealCharge(), meal.actualMealCharge(), expiresAt,
+                    QuoteSignatures.sign(signer, flightToken, meal.withExpiry(expiresAt)))));
+            if (!items.isEmpty()) {
+                result.add(new RepricedPassenger(p.passengerRefId(), items));
+            }
+        }
+        return result;
+    }
+
     private PassengerExtras passenger(String token, PassengerQuote passenger) {
         PaxType type = switch (passenger.passengerType() == null ? 1 : passenger.passengerType()) {
             case 2 -> PaxType.CHD;

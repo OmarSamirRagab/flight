@@ -177,6 +177,11 @@ public class NdcShoppingConnector implements ShoppingConnector, UpsellConnector,
         return offers;
     }
 
+    /** Not sold through a GDS (legacy {@code isLCCFlight}). */
+    static boolean lcc(String serviceSupplier) {
+        return !GDS_SERVICES.contains(serviceSupplier);
+    }
+
     static boolean perCredentialRate(String serviceSupplier, String supplierName) {
         return PER_CREDENTIAL_RATE_SERVICES.contains(serviceSupplier)
                 || PER_CREDENTIAL_RATE_SUPPLIERS.contains(supplierName);

@@ -41,6 +41,22 @@ public record ServiceQuote(Data flightServiceQuote, String currency) {
                            String arrivalTerminal, String departureAirport, String arrivalAirport,
                            String departureTerminal, double actualMealCharge, String flightId, long expiresAt,
                            String signature) {
+
+        /** Another price; the signature is dropped. */
+        public MealMeta withPrice(String newCharge, double newActualCharge) {
+            return with(newCharge, newActualCharge, expiresAt);
+        }
+
+        public MealMeta withExpiry(long newExpiresAt) {
+            return with(mealCharge, actualMealCharge, newExpiresAt);
+        }
+
+        private MealMeta with(String newCharge, double newActualCharge, long newExpiresAt) {
+            return new MealMeta(mealCode, mealDescription, newCharge, mealName, availableMeals, soldMeals,
+                    allocatedMeals, mealImageLink, mealCategoryCode, ssrCategory, flightNumber, arrivalDateTime,
+                    departureDateTime, segmentCode, journeyCode, rph, arrivalTerminal, departureAirport,
+                    arrivalAirport, departureTerminal, newActualCharge, flightId, newExpiresAt, null);
+        }
     }
 
     public record Baggage(BaggageDirection onwardJourney, BaggageDirection returnJourney) {
@@ -63,6 +79,22 @@ public record ServiceQuote(Data flightServiceQuote, String currency) {
                               String physicalFlightId, String optionId, String serviceValue, String codeType,
                               int quantityAvailable, int ssrCategory, String origin, String destination,
                               Boolean isBaggagePerSegment, String flightId, long expiresAt, String signature) {
+
+        /** Another price; the signature is dropped. */
+        public BaggageMeta withPrice(String newAmount, double newActualAmount) {
+            return with(newAmount, newActualAmount, expiresAt);
+        }
+
+        public BaggageMeta withExpiry(long newExpiresAt) {
+            return with(amount, actualAmount, newExpiresAt);
+        }
+
+        private BaggageMeta with(String newAmount, double newActualAmount, long newExpiresAt) {
+            return new BaggageMeta(serviceID, logicalFlightID, departureDate, newAmount, overrideAmount,
+                    commissionable, refundable, chargeComment, ssrName, ssrCode, description, newActualAmount,
+                    physicalFlightId, optionId, serviceValue, codeType, quantityAvailable, ssrCategory, origin,
+                    destination, isBaggagePerSegment, flightId, newExpiresAt, null);
+        }
     }
 
     public record Bundles(List<BundleDirection> onwardJourney, List<BundleDirection> returnJourney) {
@@ -87,5 +119,11 @@ public record ServiceQuote(Data flightServiceQuote, String currency) {
     public record SelectedSeat(String cellId, String cellCode, double price, String segmentOrigin,
                                String segmentDestination, String segmentCode, String cellAvailability,
                                List<String> cellCharacteristics, String signature, String zoneId, long expiresAt) {
+
+        /** Another price; the signature is dropped. */
+        public SelectedSeat withPrice(double newPrice) {
+            return new SelectedSeat(cellId, cellCode, newPrice, segmentOrigin, segmentDestination, segmentCode,
+                    cellAvailability, cellCharacteristics, null, zoneId, expiresAt);
+        }
     }
 }

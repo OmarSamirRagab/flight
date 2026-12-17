@@ -1,8 +1,10 @@
 package com.odeysys.portal.booking.service;
 
+import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.flight.model.BookingAgent;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.service.HoldBookingService;
+import com.odeysys.common.flight.service.SelectedExtrasService;
 import com.odeysys.common.flight.service.PassengerDetailsService;
 import com.odeysys.common.web.CorrelationIdFilter;
 import com.odeysys.portal.auth.model.PortalSessionUser;
@@ -20,15 +22,22 @@ import org.springframework.stereotype.Service;
 public class HoldBookingPortalService {
 
     private final PassengerDetailsPortalService passengerDetails;
+    /** Better than holding a seat or a bag that the booking does not contain. */
+    static final String MSG_EXTRAS_NOT_SUPPORTED =
+            "Holding a booking with selected extra services is not supported yet. Please remove them and try again.";
+
     private final HoldBookingService holdService;
+    private final SelectedExtrasService selectedExtrasService;
     private final String bookingRefPrefix;
     private final String instanceId;
 
     public HoldBookingPortalService(PassengerDetailsPortalService passengerDetails, HoldBookingService holdService,
+                                    SelectedExtrasService selectedExtrasService,
                                     @Value("${odeysys.portal.booking-ref-prefix}") String bookingRefPrefix,
                                     @Value("${odeysys.instance-id}") String instanceId) {
         this.passengerDetails = passengerDetails;
         this.holdService = holdService;
+        this.selectedExtrasService = selectedExtrasService;
         this.bookingRefPrefix = bookingRefPrefix;
         this.instanceId = instanceId;
     }
@@ -37,6 +46,10 @@ public class HoldBookingPortalService {
         ConfirmedFlight flight = passengerDetails.load(user, flightToken);
         if (request == null || request.passengers() == null || request.passengers().isEmpty()) {
             throw AddPaxPortalService.passengersRequired();
+        }
+        if (!selectedExtrasService.select(flightToken.trim(), AncillaryPortalService.quotes(request.passengers()))
+                .isEmpty()) {
+            throw LegacyApiException.conflict(MSG_EXTRAS_NOT_SUPPORTED);
         }
         HoldBookingService.Held held = holdService.hold(flightToken.trim(), flight,
                 AddPaxPortalService.toInputs(request.passengers()), request.sendBookingConfirmationEmail(),
