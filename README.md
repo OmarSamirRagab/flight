@@ -160,6 +160,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
 | Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
+| Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -231,6 +232,11 @@ exist (legacy: any branch, and 200 with an empty body); `mappingDetails` ignores
 sends, and preselects every active supplier that works with PCCs (legacy: some of them only with an active account).
 States and cities bind their values (legacy concatenated them), `%` and `_` are plain characters, and come in the order
 they were added; company staff see only those they approve, as in legacy.
+Registration requests: an unknown request is 404 (legacy 500, and 204 for a status change); an approved one cannot be
+rejected or reopened (409; legacy allowed it), approving it again changes nothing; a request date that is not MM/dd/yyyy is
+400 (legacy then ignored the status too); the agency's phone has its own country code (legacy put the contact's code before
+it). As in legacy every admin sees all requests, nobody is mailed, and the frontend approves a request with a second call
+after the agency is added.
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

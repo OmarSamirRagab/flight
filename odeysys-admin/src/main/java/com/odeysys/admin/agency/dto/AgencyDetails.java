@@ -5,9 +5,9 @@ import com.odeysys.admin.agency.dto.AgencyFinance.PaymentSetting;
 import java.util.List;
 
 /**
- * Everything the agency form shows.
+ * Everything the agency form shows, of an agency or of a registration request (then most of it is empty).
  *
- * @param registrationRequestStatus always null, as in legacy
+ * @param registrationRequestStatus of a registration request; null for an agency
  * @param suppliers                 the flight suppliers of the branch; those of the agency are checked
  */
 public record AgencyDetails(String name, String code, Integer branchId, String branchName, String branchCode,
@@ -18,7 +18,7 @@ public record AgencyDetails(String name, String code, Integer branchId, String b
                             List<CredentialId> reissueCredentials, List<Document> documents, Logo logo,
                             List<TravelContact> travelContacts, List<BankAccount> bankAccounts,
                             PaymentSetting paymentSetting, List<Integer> productIds, List<AgencySupplier> suppliers,
-                            boolean importPNROption, boolean transferPnrOption, Integer status, Integer approvalStatus,
+                            Boolean importPNROption, Boolean transferPnrOption, Integer status, Integer approvalStatus,
                             Integer agencyLegalType, String remarks, Integer registrationRequestStatus,
                             String agencyCategory, boolean refundAllowed, List<CredentialId> blueScreenCredentials) {
 

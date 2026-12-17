@@ -1,6 +1,7 @@
 package com.odeysys.admin.location.repository;
 
 import com.odeysys.admin.common.repository.LikePattern;
+import com.odeysys.admin.common.repository.Page;
 import com.odeysys.admin.location.dto.CityRow;
 import com.odeysys.admin.location.dto.CitySearch;
 import com.odeysys.admin.location.dto.StateRow;
@@ -20,10 +21,6 @@ import java.util.List;
 public class LocationRepository {
 
     private final JdbcClient jdbc;
-
-    /** Every match when {@code limit} is null. */
-    public record Page(Integer limit, long offset) {
-    }
 
     /** Conditions on the table with the alias {@code x}. */
     private static final class Where {
@@ -78,11 +75,7 @@ public class LocationRepository {
         List<Object> params = new ArrayList<>(where.params);
         String sql = select + " FROM " + table + " x LEFT JOIN TT_COUNTRY c ON c.COUNTRY_ID = x.COUNTRY_ID" + where.sql
                 + " ORDER BY " + id;
-        if (page.limit() != null) {
-            sql += " LIMIT ? OFFSET ?";
-            params.add(page.limit());
-            params.add(page.offset());
-        }
+        sql = page.limit(sql, params);
         return new PaginatedResponse<>(jdbc.sql(sql).params(params).query(mapper).list(), total);
     }
 }
