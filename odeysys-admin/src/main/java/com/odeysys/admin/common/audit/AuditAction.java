@@ -12,7 +12,8 @@ public enum AuditAction {
     ACTIVATE(3, "Activate", "activated"),
     DEACTIVATE(4, "Deactivate", "deactivated"),
     APPROVE(5, "Approve", "approved"),
-    REJECT(6, "Reject", "rejected");
+    REJECT(6, "Reject", "rejected"),
+    UNLOCK(12, "Unlock", "Unlocked");
 
     private final int code;
     /** Key of the new value in the {@code CHANGES} JSON. */

@@ -6,6 +6,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * Failed-login counter in Redis, shared with the legacy apps (same key {@code locked_user:<userId>}, value = count
  * as a string). A user is locked while the count is at least {@code maxAttempts}; the key expires
@@ -17,6 +19,8 @@ import org.springframework.stereotype.Service;
 public class LoginAttemptService {
 
     static final String KEY_PREFIX = "locked_user:";
+    /** Counter of OTP resends, only written by the legacy apps. */
+    static final String RESEND_OTP_KEY_PREFIX = "resend_otp_user:";
 
     private final StringRedisTemplate redis;
     private final LoginAttemptProperties properties;
@@ -47,6 +51,15 @@ public class LoginAttemptService {
     public void reset(int userId) {
         try {
             redis.delete(KEY_PREFIX + userId);
+        } catch (DataAccessException e) {
+            throw new LoginLockStoreUnavailableException(e);
+        }
+    }
+
+    /** Unlock by an administrator: also clears the legacy OTP resend counter. */
+    public void unlock(int userId) {
+        try {
+            redis.delete(List.of(KEY_PREFIX + userId, RESEND_OTP_KEY_PREFIX + userId));
         } catch (DataAccessException e) {
             throw new LoginLockStoreUnavailableException(e);
         }

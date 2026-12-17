@@ -22,7 +22,8 @@ public class OpenApiConfig {
     static final String SESSION_SCHEME = "session";
 
     private static final String[] COMPANY_PATHS = {"/Admin2/department/**", "/Admin2/role/**", "/Admin2/Staff/**",
-            "/Admin2/lookup/**", "/Admin2/operatingCountry/**", "/Master2/Branch/**"};
+            "/Admin2/lookup/**", "/Admin2/operatingCountry/**", "/Master2/Branch/**",
+            "/Admin2/UserLockManager/**"};
 
     @Bean
     OpenAPI adminOpenApi() {

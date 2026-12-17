@@ -156,6 +156,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Roles (`/Admin2/role`) | `GET search`, `GET {id}`, `GET checkNameIsExist`, `POST add`, `POST copy`, `PUT update/{id}`, `PATCH approvalStatus/{id}`, `PATCH updateStatus/{id}` |
 | Staff (`/Admin2/Staff`) | `POST search`, `GET {id}`, `GET isUserNameExist`, `GET isEmailExist`, `POST`, `PUT {id}`, `PUT approve-reject/{id}`, `PUT enable-disable/{id}` |
 | Drop-downs of the staff pages | `GET /Admin2/lookup/userTypeList`, `GET /Admin2/lookup/userRoles`, `GET /Admin2/operatingCountry`, `GET /Master2/Branch/lookup/branches`, `POST /Master2/Branch/operatingCountry` |
+| User lock (`/Admin2/UserLockManager`) | `GET checkStatus?id`, `PATCH unlockUser?id` (staff and agents) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
@@ -189,6 +190,10 @@ alone; an approval also stores who gave it. The change, its `NDC_AUDIT_LOG` row 
 transaction; `CHANGES` holds the fields of `GET {id}`, not the legacy entity dump. The credentials e-mail links to
 `ADMIN_FRONTEND_URL`, and its copy in `TT_TS_EMAIL_NOTIFICATION` has the password masked.
 Drop-downs: `POST /Master2/Branch/operatingCountry` answers an empty list for no countries (legacy 500) and sorts by name.
+User lock: `checkStatus` answers "locked" for a password lock or an OTP lock (legacy only when both were on, though
+`unlockUser` acted on either); staff outside the user's own list and unknown ids are 404 (legacy: any id, and a 500);
+a user without a `TT_USER_OTP` row can be checked and unlocked (legacy 500). Any admin can still unlock any agent, as
+in legacy; narrow it when the agent pages are ported. Unlock and its audit row are one transaction.
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
