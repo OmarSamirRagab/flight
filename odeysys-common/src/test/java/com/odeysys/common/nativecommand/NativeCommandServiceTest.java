@@ -122,6 +122,14 @@ class NativeCommandServiceTest {
         verify(soap, times(1)).post(any(), isNull(), any());
     }
 
+    @Test
+    void aGatewayErrorMayHaveRunTheCommand() {
+        when(soap.post(any(), isNull(), any())).thenThrow(HttpServerErrorException.create(
+                HttpStatus.GATEWAY_TIMEOUT, "", null, "<html>".getBytes(StandardCharsets.UTF_8), null));
+        assertFails(() -> service.send(AGENT, 42, "T", "A"), 500, NativeCommandService.NO_ANSWER);
+        verify(soap, times(1)).post(any(), isNull(), any());
+    }
+
     private static void assertFails(ThrowingCallable call, int status, String message) {
         assertThatThrownBy(call).isInstanceOfSatisfying(LegacyApiException.class, e -> {
             assertThat(e.getStatus()).isEqualTo(status);

@@ -155,8 +155,13 @@ public class NativeCommandService {
             log.warn("[NativeCommandService][call] credential={} HTTP {}", account.credentialId(), e.getStatusCode());
             throw new LegacyErrorModelException(e.getStatusCode().value(), TRY_AGAIN);
         } catch (RestClientResponseException e) {
-            // A SOAP fault comes with HTTP 500.
+            // A SOAP fault comes with HTTP 500; anything else may be a proxy that gave up after the command ran.
             answer = e.getResponseBodyAsByteArray();
+            if (GalileoSoap.parse(answer).isEmpty()) {
+                log.error("[NativeCommandService][call] user={} credential={} {} OUTCOME UNKNOWN: HTTP {}",
+                        agent.userId(), account.credentialId(), action, e.getStatusCode());
+                throw LegacyApiException.serverError(NO_ANSWER);
+            }
         } catch (RestClientException e) {
             log.error("[NativeCommandService][call] user={} credential={} {} OUTCOME UNKNOWN: {}", agent.userId(),
                     account.credentialId(), action, e.getMessage());
