@@ -90,6 +90,9 @@ odeysys:
     # /v2/native-command/*: a Galileo terminal for agents; a command can change bookings.
     native-command:
       enabled: ${NATIVE_COMMAND_ENABLED:false}
+    # /v2/reissue/*: automated reissue through core-services; book exchanges a ticket and charges the wallet.
+    reissue:
+      enabled: ${REISSUE_ENABLED:false}
     # Public frontend URL; reset-password links point to <frontend-url>/auth/reset.
     frontend-url: ${PORTAL_FRONTEND_URL}
     # Where the e-mail templates load /static/images/* from (legacy: the portal WAR itself).
