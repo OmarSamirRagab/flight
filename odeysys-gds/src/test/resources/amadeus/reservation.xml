@@ -6,6 +6,24 @@
   <securityInformation>
     <responsibilityInformation><typeOfPnrElement>RP</typeOfPnrElement><agentId>WSSU</agentId><officeId>CAIEG2100</officeId></responsibilityInformation>
   </securityInformation>
+  <travellerInfo>
+    <elementManagementPassenger><reference><qualifier>PT</qualifier><number>2</number></reference><segmentName>NM</segmentName><lineNumber>1</lineNumber></elementManagementPassenger>
+    <passengerData>
+      <travellerInformation><traveller><surname>DOE</surname><quantity>2</quantity></traveller><passenger><firstName>JANE MRS</firstName><type>ADT</type><infantIndicator>1</infantIndicator></passenger><passenger><firstName>BABY</firstName><type>INF</type></passenger></travellerInformation>
+      <dateOfBirth><dateAndTimeDetails><date>01032026</date></dateAndTimeDetails></dateOfBirth>
+    </passengerData>
+  </travellerInfo>
+  <travellerInfo>
+    <elementManagementPassenger><reference><qualifier>PT</qualifier><number>3</number></reference><segmentName>NM</segmentName><lineNumber>2</lineNumber></elementManagementPassenger>
+    <passengerData><travellerInformation><traveller><surname>DOE</surname><quantity>1</quantity></traveller><passenger><firstName>JOHNMR</firstName><type>ADT</type></passenger></travellerInformation></passengerData>
+  </travellerInfo>
+  <travellerInfo>
+    <elementManagementPassenger><reference><qualifier>PT</qualifier><number>4</number></reference><segmentName>NM</segmentName><lineNumber>3</lineNumber></elementManagementPassenger>
+    <passengerData>
+      <travellerInformation><traveller><surname>DOE</surname><quantity>1</quantity></traveller><passenger><firstName>TIM MSTR</firstName><type>CHD</type></passenger></travellerInformation>
+      <dateOfBirth><dateAndTimeDetails><date>15052018</date></dateAndTimeDetails></dateOfBirth>
+    </passengerData>
+  </travellerInfo>
   <originDestinationDetails>
     <itineraryInfo>
       <elementManagementItinerary><reference><qualifier>ST</qualifier><number>1</number></reference><segmentName>AIR</segmentName><lineNumber>3</lineNumber></elementManagementItinerary>
@@ -51,6 +69,31 @@
     <dataElementsIndiv>
       <elementManagementData><reference><qualifier>OT</qualifier><number>8</number></reference><segmentName>RM</segmentName><lineNumber>8</lineNumber></elementManagementData>
       <miscellaneousRemarks><remarks><type>RM</type><freetext>AGENCY NOTE</freetext></remarks></miscellaneousRemarks>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>10</number></reference><segmentName>SSR</segmentName><lineNumber>10</lineNumber></elementManagementData>
+      <serviceRequest><ssr><type>DOCS</type><status>HK</status><quantity>1</quantity><companyId>MS</companyId><freeText>P/EGY/A1234567/EGY/01FEB91/F/01JAN31/DOE/JANE</freeText></ssr></serviceRequest>
+      <referenceForDataElement><reference><qualifier>PT</qualifier><number>2</number></reference></referenceForDataElement>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>11</number></reference><segmentName>SSR</segmentName><lineNumber>11</lineNumber></elementManagementData>
+      <serviceRequest><ssr><type>DOCS</type><status>HK</status><quantity>1</quantity><companyId>MS</companyId><freeText>P/EGY/I7654321/EGY/01MAR26/FI/01MAR31/DOE/BABY</freeText></ssr></serviceRequest>
+      <referenceForDataElement><reference><qualifier>PT</qualifier><number>2</number></reference></referenceForDataElement>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>12</number></reference><segmentName>SSR</segmentName><lineNumber>12</lineNumber></elementManagementData>
+      <serviceRequest><ssr><type>DOCS</type><status>HK</status><quantity>1</quantity><companyId>MS</companyId><freeText>P/EGY/C1111111/EGY/15MAY18/M/01JAN30/DOE/TIM</freeText></ssr></serviceRequest>
+      <referenceForDataElement><reference><qualifier>PT</qualifier><number>4</number></reference></referenceForDataElement>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>13</number></reference><segmentName>AP</segmentName><lineNumber>13</lineNumber></elementManagementData>
+      <otherDataFreetext><freetextDetail><subjectQualifier>3</subjectQualifier><type>P02</type></freetextDetail><longFreetext>JANE@EXAMPLE.COM</longFreetext></otherDataFreetext>
+      <referenceForDataElement><reference><qualifier>PT</qualifier><number>2</number></reference></referenceForDataElement>
+    </dataElementsIndiv>
+    <dataElementsIndiv>
+      <elementManagementData><reference><qualifier>OT</qualifier><number>14</number></reference><segmentName>AP</segmentName><lineNumber>14</lineNumber></elementManagementData>
+      <otherDataFreetext><freetextDetail><subjectQualifier>3</subjectQualifier><type>7</type></freetextDetail><longFreetext>+201000000000</longFreetext></otherDataFreetext>
+      <referenceForDataElement><reference><qualifier>PT</qualifier><number>2</number></reference></referenceForDataElement>
     </dataElementsIndiv>
   </dataElementsMaster>
 </PNR_Reply>
