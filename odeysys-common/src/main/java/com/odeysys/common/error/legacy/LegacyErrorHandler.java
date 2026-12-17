@@ -40,6 +40,13 @@ public class LegacyErrorHandler {
         return ResponseEntity.status(exception.getStatus()).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
+    /** Legacy {@code ResponseMessageDto} body: the message only. */
+    @ExceptionHandler(LegacyMessageException.class)
+    public ResponseEntity<Map<String, Object>> handleMessage(LegacyMessageException exception) {
+        return ResponseEntity.status(exception.getStatus()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("message", exception.getMessage()));
+    }
+
     /** 401 / 403 with the bare message as text, like legacy AuthenticationException / PasswordExpiredException. */
     @ExceptionHandler(LegacyPlainTextException.class)
     public ResponseEntity<String> handlePlainText(LegacyPlainTextException exception) {
