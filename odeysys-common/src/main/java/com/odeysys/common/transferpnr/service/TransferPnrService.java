@@ -2,14 +2,19 @@ package com.odeysys.common.transferpnr.service;
 
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.error.legacy.LegacyMessageException;
+import com.odeysys.common.flight.repository.HeldBookingRepository;
+import com.odeysys.common.flight.repository.HeldBookingRepository.Book;
+import com.odeysys.common.flight.service.FlightSearchService;
 import com.odeysys.common.flight.service.PayAfterHoldService;
 import com.odeysys.common.transferpnr.repository.TransferPnrRepository;
 import com.odeysys.common.transferpnr.repository.TransferPnrRepository.PnrBooking;
+import com.odeysys.common.transferpnr.repository.TransferPnrRepository.TransferRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 /**
@@ -34,6 +39,11 @@ public class TransferPnrService {
     public static final String MSG_SENT = "Transfer PNR successfully processed to agency: ";
     public static final String MSG_SEND_FAILED = "Transfer PNR failed to proceed to agency : ";
     public static final String MSG_NOT_SUPPORTED = "Transfer PNR is not available for %s bookings yet.";
+    public static final String MSG_NO_REQUEST = "No Transfer PNR request found for this PNR: ";
+    public static final String MSG_TICKET_PCC = "Ticketing PCC not found for the PNR from which it has been generated, "
+            + "please update ticketing PCC and try again..!!";
+    public static final String MSG_CURRENCY =
+            "Transfer PNR is not available between agencies with different currencies yet.";
     static final String SETTING_LIMIT = "TRANSFER_PNR_REQUEST_LIMIT";
     static final String SETTING_OTHER_COUNTRY = "TRANSFER_PNR_TO_DIFFERENT_COUNTRY";
     /** The value the legacy migration sets for {@link #SETTING_LIMIT}. */
@@ -45,6 +55,7 @@ public class TransferPnrService {
     private final TransferPnrRepository repository;
     private final TransferPnrRequestWriter writer;
     private final PayAfterHoldService payAfterHold;
+    private final HeldBookingRepository heldBookings;
 
     /**
      * Who calls: the session fields legacy reads.
@@ -140,6 +151,58 @@ public class TransferPnrService {
         log.info("[TransferPnrService][send] booking={} offered by {} to {}", booking.bookingRef(),
                 caller.agencyCode(), toAgency);
         return MSG_SENT + toAgency;
+    }
+
+    /** A pending request as one of its two agencies sees it, priced for that agency. */
+    public record View(TransferRequest request, boolean requestOwner, PayAfterHoldService.Quote quote) {
+    }
+
+    /**
+     * {@code POST /v2/transfer-pnr/get-pnr-transfer-request}: the pending request of a PNR, for the sending or the
+     * target agency, with the booking priced again for the caller's agency without agent markup (legacy
+     * {@code callPayAfterHoldFareConfirm(..., isTransferPnr = true)}). The caller needs an account with the booking's
+     * PCC, as legacy {@code validateTicketPccNew}. The price token is the one {@code process-make-transfer-pnr} pays.
+     */
+    public View view(Caller caller, FlightSearchService.Searcher searcher, String pnr) {
+        allowed(caller);
+        TransferRequest request = pendingFor(caller, pnr);
+        boolean owner = caller.agencyCode().equalsIgnoreCase(request.fromAgency());
+        Book book = payable(request, searcher);
+        PayAfterHoldService.Quote quote = payAfterHold.quoteBook(searcher, book, BigDecimal.ZERO,
+                () -> LegacyMessageException.conflict(MSG_TICKET_PCC));
+        return new View(request, owner, quote);
+    }
+
+    /** The pending request of the PNR when the caller is an agency user of one of its two agencies. */
+    TransferRequest pendingFor(Caller caller, String pnr) {
+        if (!repository.pnrExists(pnr)) {
+            throw LegacyMessageException.conflict(MSG_PNR_NOT_FOUND);
+        }
+        TransferRequest request = repository.findPending(pnr)
+                .orElseThrow(() -> LegacyMessageException.conflict(MSG_NO_REQUEST + pnr));
+        boolean party = caller.userType() == AGENCY_USER && (caller.agencyCode().equalsIgnoreCase(request.fromAgency())
+                || caller.agencyCode().equalsIgnoreCase(request.toAgency()));
+        if (!party) {
+            log.warn("[TransferPnrService][pendingFor] agency={} is not a party of request {}", caller.agencyCode(),
+                    request.id());
+            throw LegacyMessageException.conflict(MSG_PNR_NOT_FOUND);
+        }
+        return request;
+    }
+
+    /** The booking of the request, when this application can price and pay it for the caller's agency. */
+    Book payable(TransferRequest request, FlightSearchService.Searcher searcher) {
+        Book book = repository.findBookId(request.bookingRef()).flatMap(heldBookings::findBook)
+                .orElseThrow(() -> LegacyMessageException.conflict(MSG_PNR_NOT_FOUND));
+        if (!payAfterHold.supports(book.supplierName())) {
+            throw LegacyMessageException.conflict(MSG_NOT_SUPPORTED.formatted(book.supplierName()));
+        }
+        if (book.currency() == null || !book.currency().equalsIgnoreCase(searcher.agencyCurrency())) {
+            log.warn("[TransferPnrService][payable] booking={} in {} cannot be priced for {} in {}", book.bookingRef(),
+                    book.currency(), searcher.agencyCode(), searcher.agencyCurrency());
+            throw LegacyMessageException.conflict(MSG_CURRENCY);
+        }
+        return book;
     }
 
     /** Legacy {@code Integer.valueOf(setting)}; a missing or unreadable value is the migration's 5. */

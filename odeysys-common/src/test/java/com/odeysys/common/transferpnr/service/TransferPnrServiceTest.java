@@ -2,11 +2,15 @@ package com.odeysys.common.transferpnr.service;
 
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.error.legacy.LegacyMessageException;
+import com.odeysys.common.flight.repository.HeldBookingRepository;
+import com.odeysys.common.flight.service.FlightSearchService;
 import com.odeysys.common.flight.service.PayAfterHoldService;
 import com.odeysys.common.transferpnr.repository.TransferPnrRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,6 +18,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -30,6 +36,7 @@ class TransferPnrServiceTest {
     private TransferPnrRepository repository;
     private TransferPnrRequestWriter writer;
     private PayAfterHoldService payAfterHold;
+    private HeldBookingRepository heldBookings;
     private TransferPnrService service;
 
     @BeforeEach
@@ -37,7 +44,8 @@ class TransferPnrServiceTest {
         repository = mock(TransferPnrRepository.class);
         writer = mock(TransferPnrRequestWriter.class);
         payAfterHold = mock(PayAfterHoldService.class);
-        service = new TransferPnrService(repository, writer, payAfterHold);
+        heldBookings = mock(HeldBookingRepository.class);
+        service = new TransferPnrService(repository, writer, payAfterHold, heldBookings);
         when(repository.pnrExists("ABC123")).thenReturn(true);
         when(repository.findBooking("ABC123")).thenReturn(Optional.of(
                 new TransferPnrRepository.PnrBooking("REF1", "BR1", "AGN1", 3, "AJet")));
@@ -158,5 +166,58 @@ class TransferPnrServiceTest {
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("down")).when(writer)
                 .send(anyString(), anyString(), anyString(), anyString(), anyInt());
         refused(OWNER, "AGN1", "AGN2", "Transfer PNR failed to proceed to agency : AGN2");
+    }
+
+    static final FlightSearchService.Searcher SEARCHER = new FlightSearchService.Searcher(11, 12, "AGN2", 8, "EGP",
+            null, "64", 1, 2);
+
+    private HeldBookingRepository.Book viewable(String currency) {
+        when(repository.findPending("ABC123")).thenReturn(Optional.of(new TransferPnrRepository.TransferRequest(5,
+                "REF1", "ABC123", "AGN1", "AGN2", 0, LocalDateTime.of(2026, 12, 1, 10, 0))));
+        when(repository.findBookId("REF1")).thenReturn(Optional.of(200L));
+        HeldBookingRepository.Book book = mock(HeldBookingRepository.Book.class);
+        when(book.supplierName()).thenReturn("AJet");
+        when(book.currency()).thenReturn(currency);
+        when(heldBookings.findBook(200L)).thenReturn(Optional.of(book));
+        when(payAfterHold.supports("AJet")).thenReturn(true);
+        return book;
+    }
+
+    @Test
+    void bothAgenciesSeeThePendingRequestPricedWithoutAgentMarkup() {
+        HeldBookingRepository.Book book = viewable("EGP");
+        PayAfterHoldService.Quote quote = mock(PayAfterHoldService.Quote.class);
+        when(payAfterHold.quoteBook(eq(SEARCHER), same(book), eq(BigDecimal.ZERO), any())).thenReturn(quote);
+        TransferPnrService.View target = service.view(TARGET, SEARCHER, "ABC123");
+        assertThat(target.requestOwner()).isFalse();
+        assertThat(target.quote()).isSameAs(quote);
+        assertThat(service.view(OWNER, SEARCHER, "ABC123").requestOwner()).isTrue();
+    }
+
+    @Test
+    void noOtherAgencyOrUserTypeSeesIt() {
+        viewable("EGP");
+        assertThatThrownBy(() -> service.view(OTHER, SEARCHER, "ABC123"))
+                .isInstanceOf(LegacyMessageException.class).hasMessage(TransferPnrService.MSG_PNR_NOT_FOUND);
+        assertThatThrownBy(() -> service.view(new TransferPnrService.Caller(8, 2, "AGN2", "BR2", true), SEARCHER,
+                "ABC123")).isInstanceOf(LegacyMessageException.class);
+        when(repository.findPending("ABC123")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.view(TARGET, SEARCHER, "ABC123"))
+                .isInstanceOf(LegacyMessageException.class)
+                .hasMessage("No Transfer PNR request found for this PNR: ABC123");
+        verify(payAfterHold, never()).quoteBook(any(), any(), any(), any());
+    }
+
+    @Test
+    void aBookingThatCannotBePricedHereIsACleanConflict() {
+        viewable("USD");
+        assertThatThrownBy(() -> service.view(TARGET, SEARCHER, "ABC123"))
+                .isInstanceOf(LegacyMessageException.class).hasMessage(TransferPnrService.MSG_CURRENCY);
+        viewable("EGP");
+        when(payAfterHold.supports("AJet")).thenReturn(false);
+        assertThatThrownBy(() -> service.view(TARGET, SEARCHER, "ABC123"))
+                .isInstanceOf(LegacyMessageException.class)
+                .hasMessage("Transfer PNR is not available for AJet bookings yet.");
+        verify(payAfterHold, never()).quoteBook(any(), any(), any(), any());
     }
 }

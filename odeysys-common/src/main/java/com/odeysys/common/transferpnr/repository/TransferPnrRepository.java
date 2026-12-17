@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -112,5 +113,30 @@ public class TransferPnrRepository {
                             TRANSFER_PNR_REQUEST_STATUS, CREATED_BY, LAST_UPDATED_BY)
                         VALUES (?, ?, ?, ?, 0, ?, ?)""")
                 .params(bookingRef, pnr, fromAgency, toAgency, userId, userId).update();
+    }
+
+    /** A row of {@code TT_TS_TRANSFER_PNR_REQUEST}. */
+    public record TransferRequest(int id, String bookingRef, String pnr, String fromAgency, String toAgency,
+                                  int status, LocalDateTime creationTime) {
+    }
+
+    /** Legacy {@code GET_TRANSFER_PNR_REQUEST_BY_PNR} with the pending status. */
+    public Optional<TransferRequest> findPending(String pnr) {
+        return jdbc.sql("""
+                        SELECT ID, FB_BOOKING_REF_NO, PNR, FROM_AGENCY, TO_AGENCY, TRANSFER_PNR_REQUEST_STATUS,
+                               CREATION_TIME
+                        FROM TT_TS_TRANSFER_PNR_REQUEST
+                        WHERE PNR = ? AND TRANSFER_PNR_REQUEST_STATUS = 0
+                        ORDER BY ID LIMIT 1""")
+                .param(pnr)
+                .query((rs, i) -> new TransferRequest(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getInt(6), rs.getTimestamp(7).toLocalDateTime()))
+                .optional();
+    }
+
+    /** {@code TT_TS_FLIGHT_BOOK.ID} of a booking reference. */
+    public Optional<Long> findBookId(String bookingRef) {
+        return jdbc.sql("SELECT ID FROM TT_TS_FLIGHT_BOOK WHERE FB_BOOKING_REF_NO = ? LIMIT 1")
+                .param(bookingRef).query(Long.class).optional();
     }
 }
