@@ -30,12 +30,24 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class PayAfterHoldStarter {
 
+    public static final String MSG_TRANSFERRED = "This booking was transferred to another agency.";
+
     private final HeldBookingRepository repository;
     private final BookingTransactionService transactions;
 
     @Transactional
     public StartedPayment start(Payer payer, Book book, FlightOffer offer, BigDecimal agentMarkup, PaymentMode mode,
                                 PaymentAmounts amounts, BigDecimal extras) {
+        // The booking may have been transferred to another agency since it was read.
+        String agency = repository.lockOrderAgency(book.id()).orElse(null);
+        if (agency == null || !agency.equalsIgnoreCase(book.orderAgency())) {
+            throw new BookingFailedException(MSG_TRANSFERRED, book.orderId(), book.bookingRef());
+        }
+        if (repository.cancelPendingTransfers(book.bookingRef(), payer.userId(),
+                Timestamp.valueOf(LocalDateTime.now())) > 0) {
+            log.info("[PayAfterHoldStarter][start] booking={} pending transfer cancelled, its agency pays it",
+                    book.bookingRef());
+        }
         FlightOffer.Pricing p = offer.pricing();
         BigDecimal odeysysFare = p.sellingPrice().subtract(p.discount());
         if (odeysysFare.compareTo(book.odeysysFare()) != 0 || p.agencyMarkup().compareTo(book.agencyMarkup()) != 0) {

@@ -291,4 +291,82 @@ class PayAfterHoldServiceTest {
         verify(starter).start(any(), any(), any(), any(), any(), amounts.capture(), eq(new BigDecimal("30.50")));
         assertThat(amounts.getValue().payAmount()).isEqualByComparingTo("163.50");
     }
+
+    // ---------------------------------------------------------------- transfer PNR: another agency pays
+
+    private static final FlightSearchService.Searcher TARGET = new FlightSearchService.Searcher(11, 12, "AGN2", 8,
+            "EGP", "corr", "67", 1, 2);
+    private static final Payer TARGET_PAYER = new Payer(8, 3, "AGN2", "EGP", 1, 1, 2, "ODY", "sess2", "node1");
+
+    private PayAfterHoldService.Start transferStart() {
+        PayAfterHoldService.Start start = mock(PayAfterHoldService.Start.class);
+        when(start.start(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> new StartedPayment(301,
+                "ODY-TR2", call.getArgument(4), call.getArgument(5), new BookingTarget(100, 200, "ORD", "REF",
+                BigDecimal.TEN, null, 8, 3, 42)));
+        PayAfterHoldQuoteStore.Quote quote = new PayAfterHoldQuoteStore.Quote(8, "AGN2", 200,
+                storedQuote(TARGET), BigDecimal.ZERO);
+        when(quotes.find("TTOK", "AGN2", 8)).thenReturn(Optional.of(quote));
+        when(quotes.use("TTOK", "AGN2", 8)).thenReturn(true);
+        return start;
+    }
+
+    private FlightOffer storedQuote(FlightSearchService.Searcher searcher) {
+        service.quoteBook(searcher, book(3, null, "AJet"), BigDecimal.ZERO, () -> new IllegalStateException("pcc"));
+        ArgumentCaptor<PayAfterHoldQuoteStore.Quote> saved = ArgumentCaptor.forClass(PayAfterHoldQuoteStore.Quote.class);
+        verify(quotes, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        PayAfterHoldQuoteStore.Quote last = saved.getValue();
+        assertThat(last.agencyCode()).isEqualTo("AGN2");
+        assertThat(last.userId()).isEqualTo(8);
+        assertThat(last.agentMarkup()).isEqualByComparingTo("0");
+        return last.offer();
+    }
+
+    @Test
+    void anotherAgencyPaysTheQuotedHoldFromItsOwnWalletWithoutAgentMarkup() {
+        PayAfterHoldService.Start start = transferStart();
+        when(engine.payWithWallet(any(), any(), any())).thenReturn(new BookingPaymentEngine.WalletPayment(
+                TicketOutcome.booked("APNR", "GPNR", null, List.of()), true));
+
+        PayAfterHoldService.Paid paid = service.payQuoted(TARGET, TARGET_PAYER, "TTOK", 200, PaymentMode.WALLET,
+                BigDecimal.ZERO, null, null, start);
+
+        assertThat(paid.transactionId()).isEqualTo("ODY-TR2");
+        ArgumentCaptor<PaymentAmounts> amounts = ArgumentCaptor.forClass(PaymentAmounts.class);
+        verify(start).start(eq(TARGET_PAYER), any(), any(), eq(BigDecimal.ZERO), eq(PaymentMode.WALLET),
+                amounts.capture(), eq(BigDecimal.ZERO));
+        // 137 - discount 4, no agent markup
+        assertThat(amounts.getValue().payAmount()).isEqualByComparingTo("133");
+        verify(engine).payWithWallet(eq(TARGET_PAYER), any(), any());
+        verify(wallet).canPay(eq(TARGET_PAYER), any());
+        verify(starter, never()).start(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aTransferThatCannotBePaidStartsNothing() {
+        PayAfterHoldService.Start start = transferStart();
+        when(wallet.canPay(any(), any())).thenReturn(false);
+        assertThatThrownBy(() -> service.payQuoted(TARGET, TARGET_PAYER, "TTOK", 200, PaymentMode.WALLET,
+                BigDecimal.ZERO, null, null, start)).hasMessage(BookingPaymentEngine.MSG_WALLET);
+        when(wallet.canPay(any(), any())).thenReturn(true);
+        when(engine.bankAvailable(any(), any())).thenReturn(false);
+        assertThatThrownBy(() -> service.payQuoted(TARGET, TARGET_PAYER, "TTOK", 200, PaymentMode.BANQUE_MISR,
+                BigDecimal.ZERO, null, null, start)).isInstanceOf(LegacyApiException.class);
+        assertThatThrownBy(() -> service.payQuoted(TARGET, PAYER, "QTOK", 200, PaymentMode.WALLET,
+                BigDecimal.ZERO, null, null, start)).isInstanceOfSatisfying(LegacyErrorModelException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(410));
+        verify(start, never()).start(any(), any(), any(), any(), any(), any(), any());
+        verify(engine, never()).payWithWallet(any(), any(), any());
+    }
+
+    @Test
+    void aTransferredHoldTheSupplierRefusesIsNotCharged() {
+        PayAfterHoldService.Start start = transferStart();
+        when(engine.payWithWallet(any(), any(), any())).thenReturn(new BookingPaymentEngine.WalletPayment(
+                TicketOutcome.failed("E", "Hold expired"), false));
+        assertThatThrownBy(() -> service.payQuoted(TARGET, TARGET_PAYER, "TTOK", 200, PaymentMode.WALLET,
+                BigDecimal.ZERO, null, null, start)).isInstanceOfSatisfying(BookingFailedException.class,
+                e -> assertThat(e.getMessage()).isEqualTo("Hold expired"));
+        // The engine debits a wallet only for a booked ticket; the target's payment ends there.
+        verify(engine).payWithWallet(eq(TARGET_PAYER), any(), any());
+    }
 }

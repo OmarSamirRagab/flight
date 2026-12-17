@@ -167,6 +167,30 @@ public class HeldBookingRepository {
         return updated;
     }
 
+    /**
+     * Locks the booking and its order until the end of the transaction and reads the order's agency: whoever pays a
+     * held booking (its agency, or the agency it is transferred to) goes one at a time.
+     */
+    public Optional<String> lockOrderAgency(long flightBookId) {
+        return jdbc.sql("""
+                        SELECT o.AGENCY_ID FROM TT_TS_FLIGHT_BOOK b
+                        JOIN TT_TS_AGENT_ORDER o ON o.ORDER_ID = b.ORDER_ID
+                        WHERE b.ID = ? FOR UPDATE""")
+                .param(flightBookId).query(String.class).optional();
+    }
+
+    /**
+     * Legacy {@code updateTransferPnrRequestByBookingRef(CANCELLED)} when the owner pays its held booking: a pending
+     * transfer of it ends. @return rows changed
+     */
+    public int cancelPendingTransfers(String bookingRef, int userId, Timestamp now) {
+        return jdbc.sql("""
+                        UPDATE TT_TS_TRANSFER_PNR_REQUEST SET TRANSFER_PNR_REQUEST_STATUS = 3, LAST_MOD_TIME = ?,
+                            LAST_UPDATED_BY = ?
+                        WHERE FB_BOOKING_REF_NO = ? AND TRANSFER_PNR_REQUEST_STATUS = 0""")
+                .params(now, userId, bookingRef).update();
+    }
+
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
     }

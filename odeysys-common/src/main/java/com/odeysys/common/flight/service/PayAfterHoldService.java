@@ -100,9 +100,21 @@ public class PayAfterHoldService implements BankTicketing {
      */
     public Quote quote(FlightSearchService.Searcher searcher, long flightBookId) {
         Book book = ownBook(searcher, flightBookId);
+        return quoteBook(searcher, book, book.agentMarkup(), () -> LegacyApiException.conflict(MSG_NOT_VALID_PCC));
+    }
+
+    /**
+     * Prices a held booking for {@code searcher}'s agency without checking that it owns it: for a caller that checked
+     * its right to the booking otherwise (transfer PNR).
+     *
+     * @param agentMarkup the agent's markup the payment will carry
+     * @param noAccount   thrown when the agency has no account for the booking's credential
+     */
+    public Quote quoteBook(FlightSearchService.Searcher searcher, Book book, BigDecimal agentMarkup,
+                           java.util.function.Supplier<RuntimeException> noAccount) {
         checkPayable(book, () -> LegacyApiException.conflict(MSG_ALREADY_PAID));
         SupplierAccount account = account(searcher.agencyGroupId(), searcher.branchGroupId(), book)
-                .orElseThrow(() -> LegacyApiException.conflict(MSG_NOT_VALID_PCC));
+                .orElseThrow(noAccount);
         HeldOfferBuilder.Held held = held(book, account);
         List<FlightOffer> priced = pricer.price(List.of(held.offer()), FareConfirmationService.pricingContext(
                 searcher, held.query(), account, LocalDate.now(clock)));
@@ -112,7 +124,7 @@ public class PayAfterHoldService implements BankTicketing {
         }
         FlightOffer repriced = priced.getFirst();
         String token = quotes.save(new PayAfterHoldQuoteStore.Quote(searcher.userId(), searcher.agencyCode(),
-                book.id(), repriced, book.agentMarkup()));
+                book.id(), repriced, agentMarkup));
         log.info("[PayAfterHoldService][quote] booking={} stored {} now {}", book.bookingRef(),
                 held.offer().pricing().sellingPrice(), repriced.pricing().sellingPrice());
         return new Quote(book, held.tripType(), held.offer(), repriced, token,
@@ -126,12 +138,43 @@ public class PayAfterHoldService implements BankTicketing {
      */
     public Paid pay(FlightSearchService.Searcher searcher, Payer payer, String token, long flightBookId,
                     PaymentMode mode, BigDecimal surchargePercent, String returnUrl, String cancelUrl) {
+        PayAfterHoldQuoteStore.Quote quote = ownQuote(searcher, token, flightBookId);
+        Book book = ownBook(searcher, flightBookId);
+        return payBook(searcher, payer, token, quote, book, mode, surchargePercent, returnUrl, cancelUrl, starter::start);
+    }
+
+    /** The payment rows of a held booking, written before anything is charged; in one transaction. */
+    @FunctionalInterface
+    public interface Start {
+        StartedPayment start(Payer payer, Book book, FlightOffer offer, BigDecimal agentMarkup, PaymentMode mode,
+                             PaymentAmounts amounts, BigDecimal extras);
+    }
+
+    /**
+     * Pays a held booking the caller quoted with {@link #quoteBook}, without checking that its agency owns it: for a
+     * caller that checked its right to the booking otherwise, and starts the payment with its own {@code start}.
+     */
+    public Paid payQuoted(FlightSearchService.Searcher searcher, Payer payer, String token, long flightBookId,
+                          PaymentMode mode, BigDecimal surchargePercent, String returnUrl, String cancelUrl,
+                          Start start) {
+        PayAfterHoldQuoteStore.Quote quote = ownQuote(searcher, token, flightBookId);
+        Book book = repository.findBook(flightBookId).orElseThrow(LegacyErrorModelException::unauthorized);
+        return payBook(searcher, payer, token, quote, book, mode, surchargePercent, returnUrl, cancelUrl, start);
+    }
+
+    private PayAfterHoldQuoteStore.Quote ownQuote(FlightSearchService.Searcher searcher, String token,
+                                                  long flightBookId) {
         PayAfterHoldQuoteStore.Quote quote = quotes.find(token, searcher.agencyCode(), searcher.userId())
                 .orElseThrow(ConfirmedFlightLoader::gone);
         if (quote.flightBookId() != flightBookId) {
             throw LegacyErrorModelException.unauthorized();
         }
-        Book book = ownBook(searcher, flightBookId);
+        return quote;
+    }
+
+    private Paid payBook(FlightSearchService.Searcher searcher, Payer payer, String token,
+                         PayAfterHoldQuoteStore.Quote quote, Book book, PaymentMode mode, BigDecimal surchargePercent,
+                         String returnUrl, String cancelUrl, Start start) {
         checkPayable(book, () -> new BookingFailedException(MSG_ALREADY_PAID, book.orderId(), book.bookingRef()));
         SupplierAccount account = account(searcher.agencyGroupId(), searcher.branchGroupId(), book)
                 .orElseThrow(() -> LegacyApiException.conflict(MSG_NOT_VALID_PCC));
@@ -153,7 +196,7 @@ public class PayAfterHoldService implements BankTicketing {
         if (!quotes.use(token, searcher.agencyCode(), searcher.userId())) {
             throw new BookingFailedException(BookingPaymentEngine.MSG_ERROR, book.orderId(), book.bookingRef());
         }
-        StartedPayment payment = starter.start(payer, book, offer, quote.agentMarkup(), mode, amounts, extras);
+        StartedPayment payment = start.start(payer, book, offer, quote.agentMarkup(), mode, amounts, extras);
         Order order = new Order(searcher.agencyGroupId(), searcher.branchGroupId(), account.credentialId(),
                 call(book, searcher.correlationId()));
         if (mode.isBank()) {
@@ -221,11 +264,22 @@ public class PayAfterHoldService implements BankTicketing {
         if (book.lastTicketingDate() != null && !LocalDateTime.now(clock).isBefore(book.lastTicketingDate())) {
             throw LegacyApiException.conflict(MSG_TICKETING_TIME);
         }
-        if (catalog.find(book.supplierName()).isEmpty() || FARE_CONFIRM_FIRST.contains(book.supplierName())) {
+        if (!supports(book.supplierName())) {
             log.warn("[PayAfterHoldService][checkPayable] booking={} supplier {} not supported", book.bookingRef(),
                     book.supplierName());
             throw LegacyApiException.conflict(MSG_NOT_SUPPORTED);
         }
+    }
+
+    /** The supplier credential a held booking is ticketed with. */
+    public static int credentialId(Book book) {
+        return HeldOfferBuilder.credentialId(book);
+    }
+
+    /** Whether a held booking of this supplier can be paid here: NDC integration, without a fare check first. */
+    public boolean supports(String supplierName) {
+        return supplierName != null && catalog.find(supplierName).isPresent()
+                && !FARE_CONFIRM_FIRST.contains(supplierName);
     }
 
     private Optional<SupplierAccount> account(int agencyGroupId, int branchGroupId, Book book) {
