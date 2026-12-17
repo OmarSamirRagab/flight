@@ -110,7 +110,7 @@ public class BookingActionsService {
                 && !repository.isAutoReissued(book.bookingRefNo()));
     }
 
-    private boolean isReleasePnrAllowed(BookingRows booking) {
+    boolean isReleasePnrAllowed(BookingRows booking) {
         FlightBookRow book = booking.book();
         return book.bookingStatus() == VOIDED && book.bookingType() != MANUAL
                 && SupplierAfterSales.releasePnr(book.supplierName())

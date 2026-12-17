@@ -51,13 +51,19 @@ public class MailService {
 
     /** Same, with CC addresses (blank ones are dropped). */
     public boolean sendHtml(String subject, String body, List<String> recipients, List<String> ccs) {
+        return sendHtml(subject, body, recipients, ccs, List.of());
+    }
+
+    /** Same, with attached files. */
+    public boolean sendHtml(String subject, String body, List<String> recipients, List<String> ccs,
+                            List<NdcMessagingClient.Attachment> attachments) {
         if (subject == null || subject.isBlank() || body == null || body.isBlank() || recipients.isEmpty()
                 || recipients.stream().anyMatch(r -> r == null || r.isBlank())) {
             return false;
         }
         try {
             NdcMessagingClient.Result result = messaging.sendMail(NdcMessagingClient.MailRequest.html(subject, body, recipients,
-                    ccs.stream().filter(cc -> cc != null && !cc.isBlank()).toList()));
+                    ccs.stream().filter(cc -> cc != null && !cc.isBlank()).toList(), attachments));
             if (!result.sent()) {
                 log.error("[MailService][sendHtml] not sent: {}", result.errorMessage());
             }

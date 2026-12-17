@@ -57,11 +57,23 @@ final class BookingPassengerExtras {
     static PassengerInfo passengerInfo(FlightBookRow book, List<SegmentRow> segments, List<LegRow> legs,
                                        List<PassengerRow> passengers, List<PaxSegmentRow> paxSegments,
                                        List<SsrRow> ssrs, List<EmdRow> emds) {
+        return passengerInfo(book, segments, legs, passengers, paxSegments, ssrs, emds, 2, false);
+    }
+
+    /**
+     * @param decimals         of the extras' totals
+     * @param hideBaggagePrice leaves the currency and the amount out of the baggage text (e-ticket without prices)
+     */
+    @SuppressWarnings("java:S107")
+    static PassengerInfo passengerInfo(FlightBookRow book, List<SegmentRow> segments, List<LegRow> legs,
+                                       List<PassengerRow> passengers, List<PaxSegmentRow> paxSegments,
+                                       List<SsrRow> ssrs, List<EmdRow> emds, int decimals, boolean hideBaggagePrice) {
         Map<String, List<EmdInfo>> emdsBySsr = emdsBySsr(emds);
         return new PassengerInfo(book.bookingRefNo(),
                 passengers.isEmpty() ? null
                         : confirmPassengers(book, segments, legs, passengers, paxSegments, ssrs, emdsBySsr),
-                summary(ssrs), baggage(book, segments, passengers, ssrs, emdsBySsr));
+                summary(ssrs, decimals),
+                baggage(book, segments, passengers, ssrs, emdsBySsr, hideBaggagePrice));
     }
 
     @SuppressWarnings("java:S107")
@@ -139,25 +151,26 @@ final class BookingPassengerExtras {
         return "";
     }
 
-    private static SsrSummary summary(List<SsrRow> ssrs) {
-        return new SsrSummary(sum(ssrs, MEAL), sum(ssrs, BAGGAGE), sum(ssrs, SEAT), sum(ssrs, BUNDLE),
-                sum(ssrs, BUNDLE_FARE_CHARGE));
+    private static SsrSummary summary(List<SsrRow> ssrs, int decimals) {
+        return new SsrSummary(sum(ssrs, MEAL, decimals), sum(ssrs, BAGGAGE, decimals), sum(ssrs, SEAT, decimals), sum(ssrs, BUNDLE, decimals),
+                sum(ssrs, BUNDLE_FARE_CHARGE, decimals));
     }
 
-    private static BigDecimal sum(List<SsrRow> ssrs, int type) {
+    private static BigDecimal sum(List<SsrRow> ssrs, int type, int decimals) {
         double total = 0;
         for (SsrRow ssr : ssrs) {
             if (ssr.ssrType() == type) {
                 total += ssr.ssrAmount();
             }
         }
-        return BigDecimal.valueOf(total).setScale(2, RoundingMode.HALF_UP);
+        return BigDecimal.valueOf(total).setScale(decimals, RoundingMode.HALF_UP);
     }
 
     /** Legacy {@code getBaggageMap}: the first baggage of each passenger on each journey, by "first last" name. */
     private static Map<String, List<BaggageInfo>> baggage(FlightBookRow book, List<SegmentRow> segments,
                                                           List<PassengerRow> passengers, List<SsrRow> ssrs,
-                                                          Map<String, List<EmdInfo>> emdsBySsr) {
+                                                          Map<String, List<EmdInfo>> emdsBySsr,
+                                                          boolean hidePrice) {
         Map<Integer, String> routes = new HashMap<>();
         segments.forEach(s -> routes.put(s.segmentNo(), s.origin() + "-" + s.destination()));
         Map<Integer, String> names = new HashMap<>();
@@ -174,15 +187,15 @@ final class BookingPassengerExtras {
             }
             boolean roundTrip = book.tripType() == ROUND_TRIP;
             result.computeIfAbsent(name, k -> new ArrayList<>()).add(new BaggageInfo(routes.get(ssr.segmentRefNo()),
-                    baggageText(ssr), emdsOf(ssr, emdsBySsr), roundTrip && ssr.segmentRefNo() == 1,
+                    baggageText(ssr, hidePrice), emdsOf(ssr, emdsBySsr), roundTrip && ssr.segmentRefNo() == 1,
                     roundTrip && ssr.segmentRefNo() == 2));
         }
         return result;
     }
 
-    private static String baggageText(SsrRow ssr) {
-        return (ssr.description() == null ? "" : ssr.description() + " ")
-                + (ssr.currency() == null ? "" : ssr.currency() + " ") + ssr.ssrAmount();
+    private static String baggageText(SsrRow ssr, boolean hidePrice) {
+        String description = ssr.description() == null ? "" : ssr.description() + " ";
+        return hidePrice ? description : description + (ssr.currency() == null ? "" : ssr.currency() + " ") + ssr.ssrAmount();
     }
 
     private static Map<String, List<EmdInfo>> emdsBySsr(List<EmdRow> emds) {
