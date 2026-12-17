@@ -46,7 +46,7 @@ public class AncillaryPortalService {
         ConfirmedFlight flight = passengerDetails.load(user, flightToken);
         List<PassengerData> passengers = passengers(request);
         return seatMapService.seatMap(FlightSearchPortalService.searcher(user), flightToken.trim(), flight,
-                AddPaxPortalService.toInputs(passengers), selectedExtras(flightToken, passengers));
+                AddPaxPortalService.toInputs(passengers), selectedExtras(flightToken, flight, passengers));
     }
 
     public SsrQuoteResponse ssrQuote(PortalSessionUser user, String flightToken, ExtrasRequest request) {
@@ -54,7 +54,7 @@ public class AncillaryPortalService {
         List<PassengerData> passengers = passengers(request);
         List<PassengerInput> inputs = AddPaxPortalService.toInputs(passengers);
         AncillaryQuoteService.Quote quote = ancillaryQuoteService.quote(FlightSearchPortalService.searcher(user),
-                flightToken.trim(), flight, inputs, selectedExtras(flightToken, passengers));
+                flightToken.trim(), flight, inputs, selectedExtras(flightToken, flight, passengers));
         List<SsrQuoteResponse.Passenger> result = new ArrayList<>();
         for (int i = 0; i < passengers.size(); i++) {
             if (!Objects.equals(passengers.get(i).passengerType(), INFANT)) {
@@ -90,8 +90,9 @@ public class AncillaryPortalService {
         return date == null ? null : date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
 
-    private SelectedExtras selectedExtras(String flightToken, List<PassengerData> passengers) {
-        return selectedExtrasService.select(flightToken.trim(), quotes(passengers));
+    private SelectedExtras selectedExtras(String flightToken, ConfirmedFlight flight,
+                                          List<PassengerData> passengers) {
+        return selectedExtrasService.select(flightToken.trim(), flight.offer().price().currency(), quotes(passengers));
     }
 
     /** What the passengers chose, as the browser sent it (see {@link SelectedExtrasService#select}). */

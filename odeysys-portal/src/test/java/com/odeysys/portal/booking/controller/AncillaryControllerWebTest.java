@@ -86,7 +86,7 @@ class AncillaryControllerWebTest {
 
     @Test
     void bundlesHaveTheLegacyShape() throws Exception {
-        ConfirmedFlight flight = mock(ConfirmedFlight.class);
+        ConfirmedFlight flight = mock(ConfirmedFlight.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
         when(passengerDetails.load(any(), eq("TOK"))).thenReturn(flight);
         ServiceQuote.BundleMeta meta = new ServiceQuote.BundleMeta(100.5, 10, 1, 0, 0, 0, 0, 0, 0, "A", "Plus", "CAI",
                 "JED", List.of("Bag"), "J1", 99, "sig");
@@ -109,7 +109,7 @@ class AncillaryControllerWebTest {
 
     @Test
     void seatMapHasTheLegacyShapeAndNeedsPassengers() throws Exception {
-        ConfirmedFlight flight = mock(ConfirmedFlight.class);
+        ConfirmedFlight flight = mock(ConfirmedFlight.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
         when(passengerDetails.load(any(), eq("TOK"))).thenReturn(flight);
         SeatMapResponse.Zone zone = new SeatMapResponse.Zone("Z1", 1, 2, "ECONOMY",
                 List.of(new SeatMapResponse.Column(0, "A", "SEAT")), List.of(new SeatMapResponse.Row(1, List.of(
@@ -150,7 +150,7 @@ class AncillaryControllerWebTest {
 
     @Test
     void ssrQuoteEchoesThePassengersWithoutInfants() throws Exception {
-        ConfirmedFlight flight = mock(ConfirmedFlight.class);
+        ConfirmedFlight flight = mock(ConfirmedFlight.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
         when(passengerDetails.load(any(), eq("TOK"))).thenReturn(flight);
         ServiceQuote quote = new ServiceQuote(new ServiceQuote.Data(new ServiceQuote.Ancillaries(List.of(), List.of()),
                 new ServiceQuote.Baggage(new ServiceQuote.BaggageDirection(List.of()),

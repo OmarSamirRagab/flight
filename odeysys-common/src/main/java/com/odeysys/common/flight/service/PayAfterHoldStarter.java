@@ -35,13 +35,13 @@ public class PayAfterHoldStarter {
 
     @Transactional
     public StartedPayment start(Payer payer, Book book, FlightOffer offer, BigDecimal agentMarkup, PaymentMode mode,
-                                PaymentAmounts amounts) {
+                                PaymentAmounts amounts, BigDecimal extras) {
         FlightOffer.Pricing p = offer.pricing();
         BigDecimal odeysysFare = p.sellingPrice().subtract(p.discount());
         if (odeysysFare.compareTo(book.odeysysFare()) != 0 || p.agencyMarkup().compareTo(book.agencyMarkup()) != 0) {
             HeldBookingRepository.Fares fares = new HeldBookingRepository.Fares(odeysysFare, p.markup(),
-                    p.discount(), p.serviceCharge(), p.agencyMarkup(), agentMarkup, odeysysFare,
-                    odeysysFare.add(p.agencyMarkup()).add(agentMarkup));
+                    p.discount(), p.serviceCharge(), p.agencyMarkup(), agentMarkup, odeysysFare.add(extras),
+                    odeysysFare.add(extras).add(p.agencyMarkup()).add(agentMarkup), extras);
             if (repository.updateFares(book.id(), fares, payer.userId(), Timestamp.valueOf(LocalDateTime.now())) != 1) {
                 throw new BookingFailedException(PayAfterHoldService.MSG_ALREADY_PAID, book.orderId(),
                         book.bookingRef());
@@ -52,7 +52,7 @@ public class PayAfterHoldStarter {
         LocalDate travel = repository.findSegments(book.id()).stream().map(HeldBookingRepository.Segment::travelDate)
                 .filter(Objects::nonNull).findFirst().map(LocalDateTime::toLocalDate).orElse(LocalDate.now());
         BookingTarget target = new BookingTarget(book.orderPk(), book.id(), book.orderId(), book.bookingRef(),
-                odeysysFare, travel, book.createdBy(), BookingTarget.ON_HOLD, HeldOfferBuilder.credentialId(book));
+                odeysysFare.add(extras), travel, book.createdBy(), BookingTarget.ON_HOLD, HeldOfferBuilder.credentialId(book));
         return transactions.start(payer, target, mode, amounts);
     }
 }

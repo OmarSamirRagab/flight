@@ -168,7 +168,7 @@ class FareRecheckServiceTest {
                 extras("T1"), FareRecheckService.Mode.HOLD);
 
         assertThat(outcome.supplierRepriced()).isTrue();
-        assertThat(outcome.extras().total(flight.query())).isEqualTo(35);
+        assertThat(outcome.extras().total(flight.query())).isEqualByComparingTo("35");
         assertThat(outcome.extras().passengers().getFirst().baggage().getFirst().amount()).isEqualTo("25.00");
         assertThat(outcome.after().offer().price().total()).isEqualByComparingTo("125");
         assertThat(outcome.after().currentOfferId()).isEqualTo("OFF-F");

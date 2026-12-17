@@ -45,21 +45,22 @@ public class FareRecheckPortalService {
         // Validated as add-pax does (malformed dates are a 400); legacy did not store them here either.
         AddPaxPortalService.toInputs(request.passengers());
 
-        SelectedExtras extras = selectedExtrasService.select(flightToken.trim(),
+        SelectedExtras extras = selectedExtrasService.select(flightToken.trim(), flight.offer().price().currency(),
                 AncillaryPortalService.quotes(request.passengers()));
         FareRecheckService.Outcome outcome = recheckService.recheck(FlightSearchPortalService.searcher(user),
                 flightToken.trim(), flight, extras, mode);
         TripType tripType = flight.tripType();
         BigDecimal agentMarkup = flight.agentMarkup() == null ? BigDecimal.ZERO : flight.agentMarkup();
-        Money oldPrice = price(outcome.before().offer(), agentMarkup, extras.total(flight.query()), user, tripType);
+        Money oldPrice = price(outcome.before().offer(), agentMarkup, extras.total(flight.query()).doubleValue(),
+                user, tripType);
         Money currentPrice = price(outcome.after().offer(), agentMarkup,
-                outcome.extras().total(flight.query()), user, tripType);
+                outcome.extras().total(flight.query()).doubleValue(), user, tripType);
         int fareStatus = FareConfirmationPortalService.fareStatus(oldPrice.amount(), currentPrice.amount());
         OffersResponse offers = fareStatus == FareConfirmationPortalService.FARE_EQUAL ? null
                 : responseMapper.mapOffers(Map.of(UUID.randomUUID().toString(), outcome.after().offer()), tripType,
                 user.getRoundUpStatus(), user.getActualDecimalCount(), agentMarkup);
         return new FareRecheckResponse(oldPrice, currentPrice, fareStatus, offers, outcome.supplierRepriced()
-                ? selectedExtrasService.repriced(flightToken.trim(), outcome.extras()) : null);
+                ? selectedExtrasService.repriced(flightToken.trim(), user.getAgencyCurrency(), outcome.extras()) : null);
     }
 
     private static Money price(FlightOffer offer, BigDecimal agentMarkup, double extras, PortalSessionUser user,

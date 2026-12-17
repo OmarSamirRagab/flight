@@ -1,5 +1,6 @@
 package com.odeysys.common.flight.client;
 
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.TicketOutcome;
 
@@ -11,6 +12,11 @@ import com.odeysys.common.flight.model.TicketOutcome;
 public interface BookConnector {
 
     boolean supports(SupplierAccount account);
+
+    /** False: the booking with these extras must be refused, never made without them. */
+    default boolean supportsExtras(SupplierAccount account, SelectedExtras extras) {
+        return extras.none();
+    }
 
     TicketOutcome book(SupplierAccount account, HoldConnector.HoldCall call);
 }

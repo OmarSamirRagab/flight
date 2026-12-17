@@ -61,7 +61,7 @@ public interface AncillaryConnector {
     record Bundle(String code, String name, List<String> includedServices, Map<String, BundlePrice> prices) {
     }
 
-    /** One passenger, agency currency, not rounded (as legacy). */
+    /** One passenger, agency currency, two decimals: what is shown, charged and saved (legacy did not round). */
     record BundlePrice(double total, double tax, double fee) {
     }
 

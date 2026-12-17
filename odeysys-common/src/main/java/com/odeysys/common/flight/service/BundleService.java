@@ -42,23 +42,24 @@ public class BundleService {
         List<JourneyBundles> onward = roundTrip ? journeys.stream().limit(1).toList() : journeys;
         List<JourneyBundles> inbound = roundTrip ? journeys.stream().skip(1).toList() : List.of();
         long expiresAt = signer.expiresAt();
-        return new ServiceQuote.Bundles(directions(token, onward, expiresAt), directions(token, inbound, expiresAt));
+        String scope = QuoteSigner.scope(token, searcher.agencyCurrency());
+        return new ServiceQuote.Bundles(directions(scope, onward, expiresAt), directions(scope, inbound, expiresAt));
     }
 
     /** Journeys with the same origin and destination share one entry, as legacy grouped them. */
-    private List<ServiceQuote.BundleDirection> directions(String token, List<JourneyBundles> journeys, long expiresAt) {
+    private List<ServiceQuote.BundleDirection> directions(String scope, List<JourneyBundles> journeys, long expiresAt) {
         Map<List<String>, List<ServiceQuote.BundleOption>> byRoute = new LinkedHashMap<>();
         for (JourneyBundles journey : journeys) {
             for (Bundle bundle : journey.bundles()) {
                 byRoute.computeIfAbsent(Arrays.asList(journey.origin(), journey.destination()),
-                        route -> new ArrayList<>()).add(option(token, journey, bundle, expiresAt));
+                        route -> new ArrayList<>()).add(option(scope, journey, bundle, expiresAt));
             }
         }
         return byRoute.entrySet().stream().map(entry -> new ServiceQuote.BundleDirection(entry.getKey().get(0),
                 entry.getKey().get(1), entry.getValue())).toList();
     }
 
-    private ServiceQuote.BundleOption option(String token, JourneyBundles journey, Bundle bundle, long expiresAt) {
+    private ServiceQuote.BundleOption option(String scope, JourneyBundles journey, Bundle bundle, long expiresAt) {
         BundlePrice none = new BundlePrice(0, 0, 0);
         BundlePrice adult = bundle.prices().getOrDefault("ADT", none);
         BundlePrice child = bundle.prices().getOrDefault("CHD", none);
@@ -68,6 +69,6 @@ public class BundleService {
                 bundle.name(), journey.origin(), journey.destination(), bundle.includedServices(), journey.journeyId(),
                 expiresAt, null);
         return new ServiceQuote.BundleOption(bundle.name(), adult.total(), child.total(), infant.total(),
-                bundle.includedServices(), QuoteSignatures.signed(signer, token, unsigned));
+                bundle.includedServices(), QuoteSignatures.signed(signer, scope, unsigned));
     }
 }

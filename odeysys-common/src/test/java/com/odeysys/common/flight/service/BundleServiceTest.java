@@ -79,8 +79,8 @@ class BundleServiceTest {
         assertThat(meta.flightId()).isEqualTo("J2");
         assertThat(meta.childTotalPrice()).isEqualTo(80);
         assertThat(meta.infantTotalPrice()).isZero();
-        assertThat(QuoteSignatures.valid(signer, "TOK", meta)).isTrue();
-        assertThat(QuoteSignatures.valid(signer, "OTHER", meta)).isFalse();
+        assertThat(QuoteSignatures.valid(signer, "TOK|EGP", meta)).isTrue();
+        assertThat(QuoteSignatures.valid(signer, "TOK|USD", meta)).isFalse();
 
         ArgumentCaptor<Call> call = ArgumentCaptor.forClass(Call.class);
         verify(connector).bundles(any(), call.capture());

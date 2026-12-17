@@ -1,5 +1,9 @@
 package com.odeysys.common.flight.client.ndc;
 
+import com.odeysys.common.flight.dto.ServiceQuote.SelectedSeat;
+import com.odeysys.common.flight.dto.ServiceQuote.BundleMeta;
+import com.odeysys.common.flight.model.PaxType;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.client.HoldConnector;
 import com.odeysys.common.flight.model.PassengerInput;
 import com.odeysys.common.flight.model.SupplierAccount;
@@ -35,7 +39,7 @@ class NdcHoldConnectorTest {
                 "john@x.com", "+20", "100 123", new PassengerInput.Document(1, "A123", LocalDate.of(2030, 1, 1)), "EG");
         PassengerInput infant = new PassengerInput(2, 3, 5, 1, "Baby", "Doe", LocalDate.of(2026, 6, 1), null, null,
                 null, null, "EG");
-        return new HoldConnector.HoldCall(STATE, "resp-2", "OFF-2", List.of(adult, infant), null, true, "corr-1");
+        return new HoldConnector.HoldCall(STATE, "resp-2", "OFF-2", List.of(adult, infant), null, true, "corr-1", SelectedExtras.NONE);
     }
 
     @Test
@@ -104,5 +108,23 @@ class NdcHoldConnectorTest {
                 0, null, "Connection refused", new java.net.ConnectException("refused")));
         assertThat(new NdcHoldConnector(new NdcSupplierCatalog(), refused, JSON).hold(account("AJet"), call())
                 .kind()).isEqualTo(HoldConnector.Kind.FAILED);
+    }
+
+    @Test
+    void theExtrasGoWithTheRequestAndV1CarriesBundlesOnly() {
+        SelectedExtras extras = new SelectedExtras(List.of(new SelectedExtras.PassengerExtras("T1", PaxType.ADT, true,
+                List.of(new BundleMeta(50, 0, 0, 0, 0, 0, 0, 0, 0, "PLUS", "Plus", "CAI", "JED", List.of(), "J1", 99,
+                        "s")), List.of(), List.of(), List.of(new SelectedSeat("c1", "1A", 10, "CAI", "JED", "S1",
+                null, null, "s", "Z", 99)))));
+        HoldConnector.HoldCall call = new HoldConnector.HoldCall(STATE, "resp-2", "OFF-2", List.of(), null, true,
+                "corr-1", extras);
+        assertThat(JSON.writeValueAsString(NdcHoldConnector.v2Request(call))).contains(
+                "\"selectedBundles\":[{\"journeyKey\":\"J1\",\"selectedBundleCode\":\"PLUS\"}]",
+                "\"passengersSelectedAncillaries\":{\"T1\":{\"setSegmentsAncillaries\":{},\"setJourneysAncillaries\":{}}}",
+                "\"passengersSelectedSeats\":{\"T1\":{\"setSegmentsSeats\":{\"S1\":{\"cellCode\":\"1A\",\"cellId\":\"c1\"}}}}");
+        assertThat(JSON.writeValueAsString(NdcHoldConnector.v1Request(call))).contains(
+                "\"selectedBundles\":[{\"journeyKey\":\"J1\",\"selectedBundleCode\":\"PLUS\"}]");
+        assertThat(NdcHoldConnector.canCarry("FlyNas", extras)).isTrue();
+        assertThat(NdcHoldConnector.canCarry("Nesma", extras)).isFalse();
     }
 }

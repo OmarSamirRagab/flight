@@ -50,10 +50,11 @@ public class AncillaryQuoteService {
     public Quote quote(FlightSearchService.Searcher searcher, String token, ConfirmedFlight flight,
                        List<PassengerInput> passengers, SelectedExtras extras) {
         addPaxService.checkTravelDocuments(flight.query(), passengers);
+        String scope = QuoteSigner.scope(token, searcher.agencyCurrency());
         if (flight.flags() == null || !flight.flags().offerHasAncillary()) {
             // Legacy did not call the supplier: nothing sold.
             return new Quote(null, null, passengers.stream()
-                    .map(p -> new PassengerQuote(null, quote(searcher, token, null))).toList());
+                    .map(p -> new PassengerQuote(null, quote(searcher, scope, null))).toList());
         }
         Ancillaries answer = caller.call(searcher, flight, SeatMapService.selectedBundles(extras),
                 LegacyApiException::badRequest, MSG_FAILED,
@@ -70,7 +71,7 @@ public class AncillaryQuoteService {
             // Two passengers of the same name get one entry each (legacy failed).
             open.remove(match);
             quotes.add(new PassengerQuote(match == null ? null : match.passengerRefId(),
-                    quote(searcher, token, match)));
+                    quote(searcher, scope, match)));
         }
         return new Quote(answer.offerId(), answer.responseId(), quotes);
     }
@@ -95,35 +96,35 @@ public class AncillaryQuoteService {
                 + Objects.toString(last, "").trim()).toLowerCase(Locale.ROOT);
     }
 
-    private ServiceQuote quote(FlightSearchService.Searcher searcher, String token, AncillaryPassenger p) {
+    private ServiceQuote quote(FlightSearchService.Searcher searcher, String scope, AncillaryPassenger p) {
         long expiresAt = signer.expiresAt();
         int decimals = searcher.decimalCount();
         ServiceQuote.Ancillaries ancillaries = new ServiceQuote.Ancillaries(
-                routes(token, p == null ? List.of() : p.onwardMeals(), expiresAt),
-                routes(token, p == null ? List.of() : p.returnMeals(), expiresAt));
+                routes(scope, p == null ? List.of() : p.onwardMeals(), expiresAt),
+                routes(scope, p == null ? List.of() : p.returnMeals(), expiresAt));
         ServiceQuote.Baggage baggage = new ServiceQuote.Baggage(
-                bags(token, p == null ? List.of() : p.onwardBags(), expiresAt, decimals),
-                bags(token, p == null ? List.of() : p.returnBags(), expiresAt, decimals));
+                bags(scope, p == null ? List.of() : p.onwardBags(), expiresAt, decimals),
+                bags(scope, p == null ? List.of() : p.returnBags(), expiresAt, decimals));
         return new ServiceQuote(new ServiceQuote.Data(ancillaries, baggage, null, null, null),
                 searcher.agencyCurrency());
     }
 
     /** The meals grouped by segment route, in the supplier's order. */
-    private List<ServiceQuote.Route> routes(String token, List<MealOffer> meals, long expiresAt) {
+    private List<ServiceQuote.Route> routes(String scope, List<MealOffer> meals, long expiresAt) {
         Map<String, List<ServiceQuote.MealOption>> byRoute = new LinkedHashMap<>();
         for (MealOffer meal : meals) {
             byRoute.computeIfAbsent(meal.origin() + "/" + meal.destination(), route -> new ArrayList<>())
                     .add(new ServiceQuote.MealOption(meal.name(), meal.description(),
                             Double.parseDouble(meal.amount()), meal.code(), null,
-                            mealMeta(token, meal, expiresAt)));
+                            mealMeta(scope, meal, expiresAt)));
         }
         return byRoute.entrySet().stream().map(entry -> new ServiceQuote.Route(entry.getKey(), null,
                 new ServiceQuote.Meal(entry.getValue()))).toList();
     }
 
-    private ServiceQuote.MealMeta mealMeta(String token, MealOffer m, long expiresAt) {
+    private ServiceQuote.MealMeta mealMeta(String scope, MealOffer m, long expiresAt) {
         ServiceQuote.MealMeta unsigned = mealMeta(m, expiresAt, null);
-        return mealMeta(m, expiresAt, QuoteSignatures.sign(signer, token, unsigned));
+        return mealMeta(m, expiresAt, QuoteSignatures.sign(signer, scope, unsigned));
     }
 
     private static ServiceQuote.MealMeta mealMeta(MealOffer m, long expiresAt, String signature) {
@@ -133,12 +134,12 @@ public class AncillaryQuoteService {
                 m.actualAmount(), m.flightId(), expiresAt, signature);
     }
 
-    private ServiceQuote.BaggageDirection bags(String token, List<Bag> bags, long expiresAt, int decimals) {
+    private ServiceQuote.BaggageDirection bags(String scope, List<Bag> bags, long expiresAt, int decimals) {
         return new ServiceQuote.BaggageDirection(bags.stream().map(bag -> {
             ServiceQuote.BaggageMeta unsigned = bagMeta(bag, expiresAt, null);
             return new ServiceQuote.BaggageOption(bag.description(),
                     new BigDecimal(bag.amount()).setScale(decimals, RoundingMode.HALF_UP).doubleValue(),
-                    bagMeta(bag, expiresAt, QuoteSignatures.sign(signer, token, unsigned)));
+                    bagMeta(bag, expiresAt, QuoteSignatures.sign(signer, scope, unsigned)));
         }).toList());
     }
 

@@ -1,13 +1,11 @@
 package com.odeysys.common.flight.service;
 
 import com.odeysys.common.error.legacy.LegacyApiException;
-import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.flight.client.AncillaryConnector;
 import com.odeysys.common.flight.client.FareCheckConnector;
 import com.odeysys.common.flight.client.ndc.LegacyAmounts;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.FlightOffer;
-import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.repository.FlightTokenStore;
@@ -87,9 +85,10 @@ public class FareRecheckService {
         }
         FareCheckConnector.FareCheck check = flight.fareCheckRequired() && extras.hasAncillaries()
                 ? supplierCheck(searcher, account, flight, extras) : null;
-        ConfirmedFlight checked = check == null ? flight
-                : flight.withOffer(check.offer()).withNewerIdentity(check.offerId(), check.responseId());
         SelectedExtras checkedExtras = check == null ? extras : repriced(extras, check);
+        ConfirmedFlight checked = check == null ? flight
+                : flight.withOffer(check.offer()).withNewerIdentity(check.offerId(), check.responseId())
+                .withCheckedExtras(checkedExtras);
         List<FlightOffer> priced = pricer.price(List.of(checked.offer()),
                 FareConfirmationService.pricingContext(searcher, flight.query(), account, LocalDate.now(clock)));
         if (priced.isEmpty()) {
@@ -102,7 +101,7 @@ public class FareRecheckService {
         }
         boolean supplierRepriced = check != null
                 && (check.offer().price().total().compareTo(flight.offer().price().total()) != 0
-                || Double.compare(checkedExtras.total(flight.query()), extras.total(flight.query())) != 0);
+                || checkedExtras.total(flight.query()).compareTo(extras.total(flight.query())) != 0);
         log.info("[FareRecheckService][recheck] agency={} supplier={} mode={} supplierCheck={} repriced={}",
                 searcher.agencyCode(), account.supplierName(), mode, check != null, supplierRepriced);
         return new Outcome(flight, after, checkedExtras, supplierRepriced);
@@ -114,13 +113,8 @@ public class FareRecheckService {
      */
     private FareCheckConnector.FareCheck supplierCheck(FlightSearchService.Searcher searcher, SupplierAccount account,
                                                        ConfirmedFlight flight, SelectedExtras extras) {
-        boolean unknownPassenger = extras.passengers().stream().anyMatch(p -> p.type() != PaxType.INF
-                && (p.passengerRefId() == null || p.passengerRefId().isBlank())
-                && !(p.baggage().isEmpty() && p.meals().isEmpty() && p.seats().isEmpty()));
-        if (unknownPassenger) {
-            // Legacy left this passenger's extras out of the check and still charged them.
-            throw new LegacyErrorModelException(400, SelectedExtrasService.MSG_INVALID_REQUEST);
-        }
+        // Legacy left the extras of a passenger without key out of the check and still charged them.
+        SelectedExtrasService.requirePassengerKeys(extras);
         FareCheckConnector connector = fareChecks.stream().filter(c -> c.supportsFareCheck(account)).findFirst()
                 .orElseThrow(() -> LegacyApiException.conflict(MSG_CHECK_FAILED));
         AncillaryConnector.Answer<FareCheckConnector.FareCheck> answer = connector.fareCheck(account, flight, extras,

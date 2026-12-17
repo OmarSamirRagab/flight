@@ -2,6 +2,7 @@ package com.odeysys.common.flight.client.ndc;
 
 import com.odeysys.common.flight.client.HoldConnector;
 import com.odeysys.common.flight.model.PassengerInput;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.SupplierOfferState;
 import lombok.RequiredArgsConstructor;
@@ -20,8 +21,8 @@ import java.util.Optional;
 /**
  * Book-and-hold through the NDC integration service: port of ttesb-tt {@code refactor/operations/NDCBookAndHoldOperation}
  * (V1, passengers and contacts in the request) and {@code v2/operations/NDCBookAndHoldOperation} (V2, the suppliers of
- * {@link NdcShoppingConnector#V2_SUPPLIERS}: add-pax already sent the passengers). Ancillaries, seats and bundles are
- * not ported, so they are sent empty, as legacy sent them when none was chosen; {@code bspCommissionType} is null
+ * {@link NdcShoppingConnector#V2_SUPPLIERS}: add-pax already sent the passengers). The chosen
+ * extras go with it (V1: bundles only); {@code bspCommissionType} is null
  * (legacy applied BSP to Amadeus/Galileo only) and {@code correlationId} null in the body, as legacy (it is sent as the
  * header).
  */
@@ -48,6 +49,16 @@ public class NdcHoldConnector implements HoldConnector {
     @Override
     public boolean supports(SupplierAccount account) {
         return catalog.find(account.supplierName()).isPresent();
+    }
+
+    @Override
+    public boolean supportsExtras(SupplierAccount account, SelectedExtras extras) {
+        return canCarry(account.supplierName(), extras);
+    }
+
+    /** The V1 request has fields for bundles only. */
+    static boolean canCarry(String supplierName, SelectedExtras extras) {
+        return !extras.hasAncillaries() || isV2(supplierName);
     }
 
     static boolean isV2(String supplierName) {
@@ -141,7 +152,8 @@ public class NdcHoldConnector implements HoldConnector {
     static NdcHoldApi.HoldV2Request v2Request(HoldCall call) {
         SupplierOfferState offer = call.offer();
         return new NdcHoldApi.HoldV2Request(offer.serviceSupplier(), offer.market(), call.fareConfirmResponseId(),
-                List.of(), call.selectedOfferId(), null, null, Map.of(), Map.of(), call.sendEmailNotification());
+                bundles(call.extras()), call.selectedOfferId(), null, null,
+                NdcFareCheck.services(call.extras()), NdcFareCheck.seats(call.extras()), call.sendEmailNotification());
     }
 
     /**
@@ -184,7 +196,12 @@ public class NdcHoldConnector implements HoldConnector {
                     NdcPassengerConnector.PLACEHOLDER_ADDRESS));
         }
         return new NdcHoldApi.HoldV1Request(offer.serviceSupplier(), offer.market(), call.fareConfirmResponseId(),
-                passengers, contacts, List.of(), call.selectedOfferId(), null, null);
+                passengers, contacts, bundles(call.extras()), call.selectedOfferId(), null, null);
+    }
+
+    private static List<NdcAncillaryApi.SelectedBundle> bundles(SelectedExtras extras) {
+        return extras.bundles().stream().map(b -> new NdcAncillaryApi.SelectedBundle(b.flightId(), b.bundleCode()))
+                .toList();
     }
 
     /** Legacy {@code fixPhoneNumber}: digits only, the code with "+"; untouched when code or number is missing. */

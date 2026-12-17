@@ -91,11 +91,13 @@ public class HoldBookingWriter {
         if (!rows.taxBreakup().isEmpty()) {
             repository.insertTaxBreakup(bookId, rows.bookingRef(), jsonMapper.writeValueAsString(rows.taxBreakup()));
         }
+        rows.extras().forEach(extra -> repository.insertExtra(bookId, extra));
         repository.insertNdcResponse(bookId, rows.bookingRef());
-        BigDecimal odeysysFare = (BigDecimal) rows.book().get("TOTAL_ODEYSYS_FARE");
+        // Legacy left the extras out of the order total here, after it had saved the order with them.
+        BigDecimal orderTotal = ((BigDecimal) rows.book().get("TOTAL_ODEYSYS_FARE")).add(rows.extrasTotal());
         log.info("[HoldBookingWriter][saveNew] order={} booking={} passengers={}", rows.orderId(), rows.bookingRef(),
                 rows.passengers().size());
-        return new SavedHold(orderPk, bookId, rows.orderId(), rows.bookingRef(), odeysysFare, firstTravelDate,
+        return new SavedHold(orderPk, bookId, rows.orderId(), rows.bookingRef(), orderTotal, firstTravelDate,
                 agent.userId());
     }
 

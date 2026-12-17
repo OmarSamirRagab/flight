@@ -1,5 +1,8 @@
 package com.odeysys.portal.booking.service;
 
+import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.service.SelectedExtrasService;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.bookingpayment.client.BankGateway;
 import com.odeysys.common.bookingpayment.model.PaymentMode;
 import com.odeysys.common.bookingpayment.service.BookingPaymentEngine;
@@ -42,6 +45,7 @@ class BookingPaymentPortalServiceTest {
     private PaymentModePolicy paymentModes;
     private BookAndPayService bookAndPay;
     private BookingPaymentEngine engine;
+    private SelectedExtrasService extrasService;
     private BookingPaymentPortalService service;
 
     @BeforeEach
@@ -55,10 +59,12 @@ class BookingPaymentPortalServiceTest {
         bookAndPay = mock(BookAndPayService.class);
         when(bookAndPay.bookAndPay(any())).thenReturn(new BookAndPayService.Placed("ORD", "REF", "ODY-TR1", null));
         engine = mock(BookingPaymentEngine.class);
+        extrasService = mock(SelectedExtrasService.class);
+        when(extrasService.forBooking(any(), any(), any())).thenReturn(SelectedExtras.NONE);
         WebProperties web = mock(WebProperties.class);
         when(web.allowedOrigins()).thenReturn(List.of("https://portal.example"));
         service = new BookingPaymentPortalService(passengerDetails, holdBooking, paymentModes, bookAndPay, engine,
-                web);
+                web, extrasService);
     }
 
     private static BookAndPayRequest request(Integer mode, Double shown, String returnUrl, String cancelUrl) {
@@ -150,5 +156,13 @@ class BookingPaymentPortalServiceTest {
         assertThat(service.confirm(USER, new BankConfirmRequest("ODY-TR1", "proof", "v1", "BANQUE MISR"), "sess"))
                 .isEqualTo(new BankConfirmResponse("ORD", "REF"));
         assertThatThrownBy(() -> service.confirm(USER, null, "sess")).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void invalidExtrasRefuseTheRequestBeforeAnyPayment() {
+        when(extrasService.forBooking(any(), any(), any())).thenThrow(new LegacyErrorModelException(400, "changed"));
+        assertThatThrownBy(() -> service.bookAndPay(USER, "TOK", request(2, 0.0, null, null), "sess"))
+                .isInstanceOf(LegacyErrorModelException.class);
+        verify(bookAndPay, never()).bookAndPay(any());
     }
 }

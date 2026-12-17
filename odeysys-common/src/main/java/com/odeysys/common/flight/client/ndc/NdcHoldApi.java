@@ -19,17 +19,17 @@ public final class NdcHoldApi {
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record HoldV1Request(String supplier, String credentialsSelector, String fareConfirmResponseId,
+    record HoldV1Request(String supplier, String credentialsSelector, String fareConfirmResponseId,
                                 Map<String, NdcPassengerApi.BookPassenger> passengersList,
-                                Map<String, NdcPassengerApi.Contact> contactsList, List<Object> selectedBundles,
+                                Map<String, NdcPassengerApi.Contact> contactsList, List<NdcAncillaryApi.SelectedBundle> selectedBundles,
                                 String selectedOfferId, Object bspCommissionType, String correlationId) {
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record HoldV2Request(String supplier, String credentialsSelector, String fareConfirmResponseId,
-                                List<Object> selectedBundles, String selectedOfferId, Object bspCommissionType,
-                                String correlationId, Map<String, Object> passengersSelectedAncillaries,
-                                Map<String, Object> passengersSelectedSeats, boolean sendEmailNotification) {
+    record HoldV2Request(String supplier, String credentialsSelector, String fareConfirmResponseId,
+                                List<NdcAncillaryApi.SelectedBundle> selectedBundles, String selectedOfferId, Object bspCommissionType,
+                                String correlationId, Map<String, NdcFareCheck.Services> passengersSelectedAncillaries,
+                                Map<String, NdcFareCheck.Seats> passengersSelectedSeats, boolean sendEmailNotification) {
     }
 
     /** Legacy {@code FlightBookAndHoldResponseDto}: only what the booking keeps. */

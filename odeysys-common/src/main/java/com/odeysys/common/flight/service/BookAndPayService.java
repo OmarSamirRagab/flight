@@ -19,6 +19,7 @@ import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.HoldBookingRows;
 import com.odeysys.common.flight.model.PassengerInput;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.TicketOutcome;
 import com.odeysys.common.flight.repository.BookingTravellerRepository;
 import com.odeysys.common.flight.repository.FlightTokenStore;
@@ -71,11 +72,13 @@ public class BookAndPayService {
     /**
      * @param token            the flight token the flight was loaded with, owner-checked
      * @param surchargePercent bank charge % worked out on the server, 0 for the wallet
+     * @param extras           from {@link SelectedExtrasService#forBooking}
      * @param returnUrl        Credit Agricole only: checked page the bank sends the customer back to
      */
     public record Request(String token, ConfirmedFlight flight, List<PassengerInput> passengers, boolean sendEmail,
                           BookingAgent agent, PassengerDetailsService.Agent ruleAgent, Payer payer, PaymentMode mode,
-                          BigDecimal surchargePercent, String returnUrl, String cancelUrl) {
+                          BigDecimal surchargePercent, String returnUrl, String cancelUrl,
+                          SelectedExtras extras) {
     }
 
     /** @param session the bank page to open, null when the wallet paid */
@@ -99,6 +102,10 @@ public class BookAndPayService {
         if (!ticketing.available(agent.agencyGroupId(), agent.branchGroupId(), offer.credentialId())) {
             throw ConfirmedFlightLoader.gone();
         }
+        if (!request.extras().none() && !ticketing.supportsExtras(agent.agencyGroupId(), agent.branchGroupId(),
+                offer.credentialId(), request.extras())) {
+            throw LegacyApiException.conflict(HoldBookingService.MSG_EXTRAS_NOT_SUPPORTED);
+        }
         PaymentAmounts amounts = amounts(request);
         checkPayable(request, amounts);
 
@@ -111,7 +118,8 @@ public class BookAndPayService {
         NewBookingTicketing.Order order = new NewBookingTicketing.Order(agent.agencyGroupId(), agent.branchGroupId(),
                 offer.credentialId(), new HoldConnector.HoldCall(offer.state(), flight.currentResponseIdOrConfirmed(),
                 flight.currentOfferId() != null ? flight.currentOfferId() : flight.confirmedOfferId(),
-                request.passengers(), forcedEmail, request.sendEmail(), agent.correlationId()));
+                request.passengers(), forcedEmail, request.sendEmail(), agent.correlationId(),
+                request.extras()));
         if (request.mode().isBank()) {
             boolean refundMarkup = PaymentCalculator.chargesAgentMarkup(request.mode(), request.payer().bookingFrom(),
                     agentMarkup(flight));
@@ -138,8 +146,10 @@ public class BookAndPayService {
     private static PaymentAmounts amounts(Request request) {
         FlightOffer offer = request.flight().offer();
         FlightOffer.Pricing pricing = offer.pricing();
-        return PaymentCalculator.amounts(request.mode(), pricing == null ? offer.price().total()
-                        : pricing.sellingPrice(), pricing == null ? BigDecimal.ZERO : pricing.discount(),
+        BigDecimal sellingPrice = (pricing == null ? offer.price().total() : pricing.sellingPrice())
+                .add(request.extras().total(request.flight().query()));
+        return PaymentCalculator.amounts(request.mode(), sellingPrice,
+                pricing == null ? BigDecimal.ZERO : pricing.discount(),
                 agentMarkup(request.flight()), request.surchargePercent(), request.payer().bookingFrom(),
                 request.payer().roundUpStatus(), request.payer().decimals());
     }
@@ -175,7 +185,7 @@ public class BookAndPayService {
                 exchangeRates.rate(price.currency(), "USD", null).orElse(BigDecimal.ZERO),
                 exchangeRates.rate(price.currency(), price.supplierCurrency(), null).orElse(BigDecimal.ZERO),
                 nationality == null ? null : travellers.findCountryId(nationality).map(String::valueOf).orElse(null),
-                now));
+                now, request.extras()));
     }
 
     private StartedPayment save(Request request, HoldBookingRows rows, PaymentAmounts amounts, LocalDateTime now) {

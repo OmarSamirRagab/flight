@@ -1,5 +1,6 @@
 package com.odeysys.common.flight.service;
 
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.PaxTestFlights;
 import com.odeysys.common.flight.model.BookingAgent;
 import com.odeysys.common.flight.model.ConfirmedFlight;
@@ -44,7 +45,7 @@ class HoldBookingRowsBuilderTest {
     static HoldBookingRows build(ConfirmedFlight flight) {
         return HoldBookingRowsBuilder.build(new HoldBookingRowsBuilder.Input(flight, List.of(adult()), null, AGENT,
                 "AGN1BESMAIORD261204ABCDEF", "ODY-BR-F261204ABCDEF", true, new BigDecimal("0.02"),
-                new BigDecimal("1"), "67", NOW));
+                new BigDecimal("1"), "67", NOW, SelectedExtras.NONE));
     }
 
     @Test
@@ -127,7 +128,7 @@ class HoldBookingRowsBuilderTest {
     void forcedEmailReplacesPassengerEmail() {
         HoldBookingRows rows = HoldBookingRowsBuilder.build(new HoldBookingRowsBuilder.Input(
                 PaxTestFlights.oneWay("Svc", ConfirmedOfferFlags.NONE), List.of(adult()), "agent@x.com", AGENT, "O",
-                "B", false, BigDecimal.ONE, BigDecimal.ONE, null, NOW));
+                "B", false, BigDecimal.ONE, BigDecimal.ONE, null, NOW, SelectedExtras.NONE));
         Map<String, Object> pax = rows.passengers().getFirst();
         assertThat(pax).containsEntry("EMAIL_ID", "agent@x.com").containsEntry("LEAD_PASSENGER", 1)
                 .containsEntry("AGE", 37);

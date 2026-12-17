@@ -233,7 +233,7 @@ class FareRecheckPortalServiceTest {
     private FareRecheckRequest requestWithBag(String amount) {
         ServiceQuote.BaggageMeta bag = new ServiceQuote.BaggageMeta(null, 0, null, "20.50", false, null, null, null,
                 "Bag", "B20", "20 KG", 2, null, null, null, null, 1, 0, "CAI", "JED", true, "S1", 0, null);
-        SelectedExtrasService.RepricedExtra signed = new SelectedExtrasService(signer, jsonMapper).repriced("TOK",
+        SelectedExtrasService.RepricedExtra signed = new SelectedExtrasService(signer, jsonMapper).repriced("TOK", "EGP",
                 new SelectedExtras(List.of(new SelectedExtras.PassengerExtras("T1", PaxType.ADT, true, List.of(),
                         List.of(bag), List.of(), List.of())))).getFirst().ancillaries().getFirst();
         Map<String, Object> meta = Map.of("ssrCode", "B20", "amount", amount, "actualAmount", 2.0, "flightId", "S1",

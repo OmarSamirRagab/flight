@@ -1,5 +1,6 @@
 package com.odeysys.common.flight.client.ndc;
 
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.client.HoldConnector;
 import com.odeysys.common.flight.model.PassengerInput;
 import com.odeysys.common.flight.model.SupplierAccount;
@@ -53,7 +54,7 @@ class NdcBookConnectorTest {
     private static HoldConnector.HoldCall call() {
         return new HoldConnector.HoldCall(new SupplierOfferState("ndc", "Svc", "EGY", "search-resp", "OFF-C",
                 List.of("J1")), "resp-2", "OFF-2", List.of(passenger(1, "John", "Doe"), passenger(2, "Jane", "Doe")),
-                null, true, "corr-1");
+                null, true, "corr-1", SelectedExtras.NONE);
     }
 
     private TicketOutcome answer(String json) {

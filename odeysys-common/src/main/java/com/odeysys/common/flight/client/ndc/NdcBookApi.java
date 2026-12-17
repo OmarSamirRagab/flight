@@ -18,9 +18,9 @@ public final class NdcBookApi {
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record BookV1Request(String supplier, String credentialsSelector, String fareConfirmResponseId,
+    record BookV1Request(String supplier, String credentialsSelector, String fareConfirmResponseId,
                                 Map<String, NdcPassengerApi.BookPassenger> passengersList,
-                                Map<String, NdcPassengerApi.Contact> contactsList, List<Object> selectedBundles,
+                                Map<String, NdcPassengerApi.Contact> contactsList, List<NdcAncillaryApi.SelectedBundle> selectedBundles,
                                 String selectedOfferId, Object bspCommissionType) {
     }
 

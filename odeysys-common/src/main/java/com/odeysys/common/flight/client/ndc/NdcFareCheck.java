@@ -78,8 +78,14 @@ final class NdcFareCheck {
     }
 
     static Request request(ConfirmedFlight flight, SelectedExtras extras) {
+        String offerId = flight.currentOfferId() != null ? flight.currentOfferId() : flight.confirmedOfferId();
+        return new Request(flight.offer().state().serviceSupplier(), flight.offer().state().market(),
+                flight.currentResponseIdOrConfirmed(), offerId, services(extras), seats(extras));
+    }
+
+    /** Baggage and meals by the supplier's passenger key; every adult and child with a key has an entry (legacy). */
+    static Map<String, Services> services(SelectedExtras extras) {
         Map<String, Services> services = new LinkedHashMap<>();
-        Map<String, Seats> seats = new LinkedHashMap<>();
         for (SelectedExtras.PassengerExtras p : extras.passengers()) {
             if (p.type() == PaxType.INF || p.passengerRefId() == null || p.passengerRefId().isBlank()) {
                 continue;
@@ -95,17 +101,23 @@ final class NdcFareCheck {
                         .add(new Service(NdcAncillaryMapper.MEAL, meal.mealCode(), "1"));
             }
             services.put(p.passengerRefId(), selected);
-            if (!p.seats().isEmpty()) {
-                Map<String, Seat> bySegment = new LinkedHashMap<>();
-                for (SelectedSeat seat : p.seats()) {
-                    bySegment.put(seat.segmentCode(), new Seat(seat.cellCode(), seat.cellId()));
-                }
-                seats.put(p.passengerRefId(), new Seats(bySegment));
-            }
         }
-        String offerId = flight.currentOfferId() != null ? flight.currentOfferId() : flight.confirmedOfferId();
-        return new Request(flight.offer().state().serviceSupplier(), flight.offer().state().market(),
-                flight.currentResponseIdOrConfirmed(), offerId, services, seats);
+        return services;
+    }
+
+    static Map<String, Seats> seats(SelectedExtras extras) {
+        Map<String, Seats> seats = new LinkedHashMap<>();
+        for (SelectedExtras.PassengerExtras p : extras.passengers()) {
+            if (p.seats().isEmpty() || p.passengerRefId() == null) {
+                continue;
+            }
+            Map<String, Seat> bySegment = new LinkedHashMap<>();
+            for (SelectedSeat seat : p.seats()) {
+                bySegment.put(seat.segmentCode(), new Seat(seat.cellCode(), seat.cellId()));
+            }
+            seats.put(p.passengerRefId(), new Seats(bySegment));
+        }
+        return seats;
     }
 
     static NdcSearchApi.SearchResponse asSearchResponse(Response r) {

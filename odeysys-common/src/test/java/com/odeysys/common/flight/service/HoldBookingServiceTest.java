@@ -1,5 +1,8 @@
 package com.odeysys.common.flight.service;
 
+import com.odeysys.common.flight.model.HoldBookingRows;
+import com.odeysys.common.flight.model.PaxType;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.error.exception.BookingFailedException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
@@ -107,7 +110,7 @@ class HoldBookingServiceTest {
         when(connector.hold(eq(ACCOUNT), any())).thenReturn(HoldConnector.HoldResult.answered("ABC123", "GDS999",
                 "btok"));
 
-        HoldBookingService.Held held = service.hold("TOK", flight, passengers(), true, AGENT, RULE_AGENT);
+        HoldBookingService.Held held = service.hold("TOK", flight, passengers(), true, AGENT, RULE_AGENT, SelectedExtras.NONE);
 
         assertThat(held).isEqualTo(new HoldBookingService.Held(saved.orderId(), saved.bookingRef()));
         HoldOutcome outcome = writtenOutcome();
@@ -126,7 +129,7 @@ class HoldBookingServiceTest {
         ConfirmedFlight afterAddPax = flight.withCurrentIdentity("OFF-P", "resp-P");
         when(passengerDetails.bookAndHoldAllowed(afterAddPax, RULE_AGENT)).thenReturn(true);
 
-        service.hold("TOK", afterAddPax, passengers(), true, AGENT, RULE_AGENT);
+        service.hold("TOK", afterAddPax, passengers(), true, AGENT, RULE_AGENT, SelectedExtras.NONE);
 
         ArgumentCaptor<HoldConnector.HoldCall> call = ArgumentCaptor.forClass(HoldConnector.HoldCall.class);
         verify(connector).hold(eq(ACCOUNT), call.capture());
@@ -141,7 +144,7 @@ class HoldBookingServiceTest {
     void withoutPassengerEmailEntryTheAgentsEmailIsTheContact() {
         when(connector.hold(eq(ACCOUNT), any())).thenReturn(HoldConnector.HoldResult.answered(null, "G1", null));
 
-        service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT);
+        service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT, SelectedExtras.NONE);
 
         ArgumentCaptor<HoldConnector.HoldCall> call = ArgumentCaptor.forClass(HoldConnector.HoldCall.class);
         verify(connector).hold(eq(ACCOUNT), call.capture());
@@ -155,7 +158,7 @@ class HoldBookingServiceTest {
         when(connector.hold(eq(ACCOUNT), any())).thenReturn(HoldConnector.HoldResult.of(HoldConnector.Kind.REJECTED,
                 "NDC-1", "Fare not available"));
 
-        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT))
+        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT, SelectedExtras.NONE))
                 .isInstanceOfSatisfying(BookingFailedException.class, e -> {
                     assertThat(e.getHttpStatus()).isEqualTo(409);
                     assertThat(e.getMessage()).isEqualTo(HoldBookingService.MSG_BOOKING_FAILED);
@@ -175,7 +178,7 @@ class HoldBookingServiceTest {
                 "TIMEOUT", "read timed out"));
         when(systemSettings.isActionEnabled(HoldBookingService.SHOW_BOOKING_UNDER_PROCESS)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT))
+        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT, SelectedExtras.NONE))
                 .isInstanceOf(BookingFailedException.class)
                 .hasMessage(HoldBookingService.MSG_BOOKING_UNDER_PROCESS);
         assertThat(writtenOutcome().needsReview()).isTrue();
@@ -185,7 +188,7 @@ class HoldBookingServiceTest {
     void aSupplierCallThatThrowsIsAFailedBookingNotA500() {
         when(connector.hold(eq(ACCOUNT), any())).thenThrow(new IllegalStateException("boom"));
 
-        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT))
+        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT, SelectedExtras.NONE))
                 .isInstanceOf(BookingFailedException.class);
         assertThat(writtenOutcome().bookingStatus()).isEqualTo(HoldOutcome.BOOKING_FAILED);
     }
@@ -195,7 +198,7 @@ class HoldBookingServiceTest {
         when(connector.hold(eq(ACCOUNT), any())).thenReturn(HoldConnector.HoldResult.answered("P", "G", "t"));
         doThrow(new IllegalStateException("db")).when(writer).applyOutcome(any(), any(), anyInt(), any(), any());
 
-        HoldBookingService.Held held = service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT);
+        HoldBookingService.Held held = service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT, SelectedExtras.NONE);
 
         assertThat(held.bookingRef()).isEqualTo(saved.bookingRef());
         verify(writer).markStatusOnly(eq(saved), eq(HoldOutcome.ON_HOLD), eq("ERR"), anyString(), any());
@@ -205,7 +208,7 @@ class HoldBookingServiceTest {
     void aHoldThePassengerPageWouldNotOfferIsRefusedBeforeAnythingIsSaved() {
         when(passengerDetails.bookAndHoldAllowed(flight, RULE_AGENT)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT))
+        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT, SelectedExtras.NONE))
                 .isInstanceOfSatisfying(LegacyApiException.class, e -> assertThat(e.getStatus()).isEqualTo(409));
         verify(writer, never()).saveNew(any(), any(), any(), any());
         verify(connector, never()).hold(any(), any());
@@ -216,7 +219,7 @@ class HoldBookingServiceTest {
         PassengerInput noName = new PassengerInput(1, 1, 0, null, "", "", LocalDate.of(1990, 1, 1), "o@x.com", "20",
                 "100", new PassengerInput.Document(1, "a1234567", LocalDate.of(2030, 1, 1)), "EG");
 
-        assertThatThrownBy(() -> service.hold("TOK", flight, List.of(noName), false, AGENT, RULE_AGENT))
+        assertThatThrownBy(() -> service.hold("TOK", flight, List.of(noName), false, AGENT, RULE_AGENT, SelectedExtras.NONE))
                 .isInstanceOf(LegacyErrorModelException.class);
         verify(writer, never()).saveNew(any(), any(), any(), any());
     }
@@ -225,7 +228,7 @@ class HoldBookingServiceTest {
     void anAccountNoLongerSearchableMeansTheFlightIsGone() {
         when(accounts.findSearchAccounts(11, 12)).thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT))
+        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), false, AGENT, RULE_AGENT, SelectedExtras.NONE))
                 .isInstanceOf(LegacyErrorModelException.class)
                 .satisfies(e -> assertThat(((LegacyErrorModelException) e).getStatus()).isEqualTo(410));
         verify(writer, never()).saveNew(any(), any(), any(), any());
@@ -247,5 +250,29 @@ class HoldBookingServiceTest {
     @Test
     void randomSuffixIsTheDateAndSixLettersOrDigits() {
         assertThat(HoldBookingService.randomSuffix(TODAY)).matches("261204[A-Za-z0-9]{6}");
+    }
+
+    @Test
+    void theHoldIsSavedAndSentWithTheExtrasOrNotMade() {
+        SelectedExtras extras = new SelectedExtras(List.of(ExtraRowsBuilderTest.passenger("T1", PaxType.ADT, true,
+                List.of(), List.of(ExtraRowsBuilderTest.bag("B20", "20.50", 2, true, "S1", "CAI", "JED")),
+                List.of())));
+        assertThatThrownBy(() -> service.hold("TOK", flight, passengers(), true, AGENT, RULE_AGENT, extras))
+                .isInstanceOfSatisfying(LegacyApiException.class, e -> assertThat(e.getMessage())
+                        .isEqualTo(HoldBookingService.MSG_EXTRAS_NOT_SUPPORTED));
+        verify(writer, never()).saveNew(any(), any(), any(), any());
+
+        when(connector.supportsExtras(any(), any())).thenReturn(true);
+        try {
+            service.hold("TOK", flight, passengers(), true, AGENT, RULE_AGENT, extras);
+        } catch (RuntimeException outcomeNotTested) {
+            // Only what is saved and sent matters here.
+        }
+        ArgumentCaptor<HoldBookingRows> rows = ArgumentCaptor.forClass(HoldBookingRows.class);
+        verify(writer).saveNew(rows.capture(), any(), any(), any());
+        assertThat(rows.getValue().extrasTotal()).isEqualByComparingTo("20.50");
+        ArgumentCaptor<HoldConnector.HoldCall> call = ArgumentCaptor.forClass(HoldConnector.HoldCall.class);
+        verify(connector).hold(any(), call.capture());
+        assertThat(call.getValue().extras()).isEqualTo(extras);
     }
 }

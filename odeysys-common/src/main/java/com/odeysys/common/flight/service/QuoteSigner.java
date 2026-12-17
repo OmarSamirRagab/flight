@@ -20,7 +20,7 @@ import java.util.Base64;
 /**
  * Signs the prices of quoted extras, because the browser sends the chosen ones back (port of legacy
  * {@code DataSignatureService}: HMAC-SHA256, length-prefixed fields, amounts at 3 decimals). Stricter than legacy: the
- * signature also covers the flight token and the option's identity, so a price cannot be moved to another flight,
+ * signature also covers the flight token, the currency and the option's identity, so a price cannot be moved to another flight,
  * segment or seat (legacy signed a seat with its price only, and not even the expiry).
  */
 @Slf4j
@@ -57,15 +57,20 @@ public class QuoteSigner {
         this.clock = clock;
     }
 
+    /** What a quote is valid for: one confirmed flight, at prices in one currency. */
+    public static String scope(String flightToken, String currency) {
+        return flightToken + "|" + currency;
+    }
+
     /** Epoch seconds, as legacy. */
     public long expiresAt() {
         return clock.instant().plus(ttl).getEpochSecond();
     }
 
     /** @param fields strings, numbers and booleans; null counts as an empty string */
-    public String sign(String flightToken, String kind, Object... fields) {
+    public String sign(String scope, String kind, Object... fields) {
         StringBuilder data = new StringBuilder();
-        append(data, flightToken);
+        append(data, scope);
         append(data, kind);
         for (Object field : fields) {
             append(data, field);
@@ -80,10 +85,10 @@ public class QuoteSigner {
         }
     }
 
-    public boolean valid(String signature, long expiresAt, String flightToken, String kind, Object... fields) {
+    public boolean valid(String signature, long expiresAt, String scope, String kind, Object... fields) {
         return signature != null && expiresAt > clock.instant().getEpochSecond()
                 && MessageDigest.isEqual(signature.getBytes(StandardCharsets.UTF_8),
-                sign(flightToken, kind, fields).getBytes(StandardCharsets.UTF_8));
+                sign(scope, kind, fields).getBytes(StandardCharsets.UTF_8));
     }
 
     private static void append(StringBuilder data, Object field) {

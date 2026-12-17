@@ -1,6 +1,7 @@
 package com.odeysys.common.flight.client;
 
 import com.odeysys.common.flight.model.PassengerInput;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.SupplierOfferState;
 
@@ -10,6 +11,11 @@ import java.util.List;
 public interface HoldConnector {
 
     boolean supports(SupplierAccount account);
+
+    /** False: the booking with these extras must be refused, never made without them. */
+    default boolean supportsExtras(SupplierAccount account, SelectedExtras extras) {
+        return extras.none();
+    }
 
     HoldResult hold(SupplierAccount account, HoldCall call);
 
@@ -21,7 +27,11 @@ public interface HoldConnector {
      */
     record HoldCall(SupplierOfferState offer, String fareConfirmResponseId, String selectedOfferId,
                     List<PassengerInput> passengers, String contactEmail, boolean sendEmailNotification,
-                    String correlationId) {
+                    String correlationId, SelectedExtras extras) {
+
+        public HoldCall {
+            extras = extras == null ? SelectedExtras.NONE : extras;
+        }
     }
 
     enum Kind {

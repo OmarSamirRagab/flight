@@ -9,8 +9,10 @@ import com.odeysys.common.error.exception.BadRequestException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.flight.model.BookingAgent;
 import com.odeysys.common.flight.model.ConfirmedFlight;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.service.BookAndPayService;
 import com.odeysys.common.flight.service.PassengerDetailsService;
+import com.odeysys.common.flight.service.SelectedExtrasService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.booking.dto.BankConfirmRequest;
 import com.odeysys.portal.booking.dto.BankConfirmResponse;
@@ -45,6 +47,7 @@ public class BookingPaymentPortalService {
     private final BookAndPayService bookAndPay;
     private final BookingPaymentEngine engine;
     private final WebProperties webProperties;
+    private final SelectedExtrasService selectedExtrasService;
 
     public BookAndPayResponse bookAndPay(PortalSessionUser user, String flightToken, BookAndPayRequest request,
                                          String sessionId) {
@@ -52,6 +55,8 @@ public class BookingPaymentPortalService {
         if (request == null || request.passengers() == null || request.passengers().isEmpty()) {
             throw AddPaxPortalService.passengersRequired();
         }
+        SelectedExtras extras = selectedExtrasService.forBooking(flightToken.trim(), flight,
+                AncillaryPortalService.quotes(request.passengers()));
         PaymentMode mode = mode(request.paymentMethod());
         paymentModes.requireAllowed(user, mode.id(), false);
         Double shown = request.paymentMethod().surCharge();
@@ -66,7 +71,7 @@ public class BookingPaymentPortalService {
                 flight, AddPaxPortalService.toInputs(request.passengers()), request.sendBookingConfirmationEmail(),
                 agent, ruleAgent(user), payer, mode, BigDecimal.valueOf(percent),
                 redirect ? request.returnUrl().trim() : null,
-                redirect && allowedRedirect(request.cancelUrl()) ? request.cancelUrl().trim() : null));
+                redirect && allowedRedirect(request.cancelUrl()) ? request.cancelUrl().trim() : null, extras));
         return response(placed.orderId(), placed.bookingRef(), placed.transactionId(), payer.currency(), mode,
                 placed.session());
     }

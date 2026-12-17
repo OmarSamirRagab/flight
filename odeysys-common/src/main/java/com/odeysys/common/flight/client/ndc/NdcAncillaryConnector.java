@@ -170,8 +170,10 @@ public class NdcAncillaryConnector implements AncillaryConnector, FareCheckConne
         Map<String, BundlePrice> prices = new HashMap<>();
         for (NdcAncillaryApi.BundlePrice price : bundle.bundlePrices()) {
             if (price.passengerType() != null) {
-                prices.put(price.passengerType(), new BundlePrice(amount(price.totalPrice()) * rate,
-                        amount(price.totalTax()) * rate, amount(price.feePrice()) * rate));
+                prices.put(price.passengerType(), new BundlePrice(
+                        LegacyAmounts.round(amount(price.totalPrice()) * rate),
+                        LegacyAmounts.round(amount(price.totalTax()) * rate),
+                        LegacyAmounts.round(amount(price.feePrice()) * rate)));
             }
         }
         return new Bundle(bundle.bundleCode(), bundle.bundleName(), bundle.includedServices(), prices);

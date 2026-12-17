@@ -77,6 +77,17 @@ public class HeldBookingRepository {
                 .list().stream().findFirst();
     }
 
+    /**
+     * What the extras of the booking cost, agency currency. Type 4 (bundle fare charge) is part of the fare. The amounts
+     * are single-precision columns, so each is taken at two decimals.
+     */
+    public BigDecimal findExtrasTotal(long flightBookId) {
+        return jdbc.sql("""
+                        SELECT COALESCE(SUM(CAST(SSR_AMOUNT AS DECIMAL(12, 2))), 0) FROM TT_TS_FB_PASSENGER_SSR
+                        WHERE ID = ? AND SSR_TYPE <> 4""")
+                .param(flightBookId).query(BigDecimal.class).single();
+    }
+
     public List<Segment> findSegments(long flightBookId) {
         return jdbc.sql("""
                         SELECT SEGMENT_NO, ORIGIN, DESTINATION, TRAVEL_DATE, CABIN_CLASS, PLATING_CARRIER,
@@ -120,10 +131,14 @@ public class HeldBookingRepository {
                 .list();
     }
 
-    /** The booking's prices after the re-pricing (legacy {@code updateBookingFareRecords}), only while on hold. */
+    /**
+     * The booking's prices after the re-pricing (legacy {@code updateBookingFareRecords}), only while on hold.
+     *
+     * @param odeysysFare without extras; the agent and invoice amounts have them
+     */
     public record Fares(BigDecimal odeysysFare, BigDecimal markup, BigDecimal discount, BigDecimal serviceCharge,
                         BigDecimal agencyMarkup, BigDecimal agentMarkup, BigDecimal agentAmount,
-                        BigDecimal invoiceAmount) {
+                        BigDecimal invoiceAmount, BigDecimal extras) {
     }
 
     public int updateFares(long flightBookId, Fares fares, int userId, Timestamp now) {
@@ -144,7 +159,7 @@ public class HeldBookingRepository {
                                 ODEYSYS_SERVICE_CHARGE = ?, ODEYSYS_AGENCY_MARKUP = ?, ODEYSYS_AGENT_ONFLY_MARKUP = ?,
                                 AGENT_AMT_TO_RECEIVE = ?, AGENCY_INVOICE_AMT = ?, LAST_UPDATED_BY = ?, LAST_MOD_TIME = ?
                             WHERE ID = ?""")
-                    .params(fares.odeysysFare(), fares.markup(), fares.discount(), fares.serviceCharge(),
+                    .params(fares.odeysysFare().add(fares.extras()), fares.markup(), fares.discount(), fares.serviceCharge(),
                             fares.agencyMarkup(), fares.agentMarkup(), fares.agentAmount(), fares.invoiceAmount(),
                             userId, now, flightBookId)
                     .update();

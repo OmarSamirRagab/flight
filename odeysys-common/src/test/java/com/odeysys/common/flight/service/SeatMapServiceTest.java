@@ -133,7 +133,7 @@ class SeatMapServiceTest {
                 .getFirst().rows().getFirst().cells();
 
         SelectedExtras extras = select("TOK", cells.get(0), 134.33);
-        assertThat(extras.total(flight.query())).isEqualTo(134.33);
+        assertThat(extras.total(flight.query())).isEqualByComparingTo("134.33");
         assertThat(extras.hasAncillaries()).isTrue();
 
         assertThatThrownBy(() -> select("TOK", cells.get(0), 1)).isInstanceOfSatisfying(
@@ -146,7 +146,7 @@ class SeatMapServiceTest {
         SeatMapResponse.SeatOffer offer = cell.passengerSeatOffers().getFirst();
         Map<String, Object> seat = Map.of("cellId", cell.cellId(), "cellCode", cell.cellCode(), "price", price,
                 "segmentCode", "SEG1", "signature", offer.signature(), "expiresAt", offer.expiresAt(), "zoneId", "Z1");
-        return extrasService.select(token, List.of(new SelectedExtrasService.PassengerQuote(1, true, "T1",
+        return extrasService.select(token, "EGP", List.of(new SelectedExtrasService.PassengerQuote(1, true, "T1",
                 Map.of("currency", "EGP", "flightServiceQuote", Map.of("onwardSelectedSeats", List.of(seat))))));
     }
 }

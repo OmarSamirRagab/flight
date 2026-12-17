@@ -11,6 +11,7 @@ import com.odeysys.common.flight.model.FlightSearchQuery;
 import com.odeysys.common.flight.model.HoldBookingRows;
 import com.odeysys.common.flight.model.HoldOutcome;
 import com.odeysys.common.flight.model.PassengerInput;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.repository.BookingTravellerRepository;
 import com.odeysys.common.flight.repository.FlightTokenStore;
@@ -50,8 +51,8 @@ import java.util.Set;
  * ({@link PassengerDetailsService#bookAndHoldAllowed}; legacy only hid the button), the flight and its prices come from
  * the server-side token, and the supplier account must still be searchable by the agency.
  * <p>
- * Not ported: booking e-mails (legacy {@code sendBookingMails}), BSP commission (Amadeus/Galileo only), ancillaries,
- * seats and bundles (not ported anywhere yet), a previous order ({@code ORDER_ID} session attribute of legacy search
+ * Not ported: booking e-mails (legacy {@code sendBookingMails}), BSP commission (Amadeus/Galileo only), the codes and
+ * EMDs the supplier answers for the extras, a previous order ({@code ORDER_ID} session attribute of legacy search
  * booking).
  */
 @Slf4j
@@ -67,6 +68,8 @@ public class HoldBookingService {
     static final String MSG_BOOKING_FAILED = "Booking Has been failed!";
     static final String MSG_BOOKING_UNDER_PROCESS = "Your booking is being processed";
     static final String MSG_HOLD_NOT_ALLOWED = "Hold booking is not allowed for the selected flight.";
+    static final String MSG_EXTRAS_NOT_SUPPORTED =
+            "The selected extra services cannot be booked for this flight. Please remove them and try again.";
     /** Legacy {@code PAX_EMAIL_ENTRY_STATUS}: passengers may have their own e-mail. */
     static final String PAX_EMAIL_ENTRY_STATUS = "PAX_EMAIL_ENTRY_STATUS";
 
@@ -122,10 +125,11 @@ public class HoldBookingService {
      * @param token     the flight token (trimmed) the flight was loaded with, owner-checked
      * @param flight    the flight stored under it
      * @param ruleAgent the agent as the passenger page sees it (hold allowed or not)
+     * @param extras    from {@link SelectedExtrasService#forBooking}
      * @param sendEmail legacy {@code sendBookingConfirmationEmail}: the supplier e-mails the booking
      */
     public Held hold(String token, ConfirmedFlight flight, List<PassengerInput> passengers, boolean sendEmail,
-                     BookingAgent agent, PassengerDetailsService.Agent ruleAgent) {
+                     BookingAgent agent, PassengerDetailsService.Agent ruleAgent, SelectedExtras extras) {
         LocalDateTime now = LocalDateTime.now(clock);
         Map<String, AirportCountry> countries = stepRepository.airportCountries(airports(flight.query()));
         PassengerValidator.validate(flight, passengers, PassengerDetailsService.documentAllowed(flight.query(),
@@ -143,6 +147,9 @@ public class HoldBookingService {
         if (flight.offer().state() == null) {
             throw LegacyApiException.conflict(MSG_HOLD_NOT_ALLOWED);
         }
+        if (!extras.none() && !connector.supportsExtras(account, extras)) {
+            throw LegacyApiException.conflict(MSG_EXTRAS_NOT_SUPPORTED);
+        }
 
         String forcedEmail = systemSettings.isActionEnabled(PAX_EMAIL_ENTRY_STATUS) || agent.email() == null
                 || agent.email().isEmpty() ? null : agent.email();
@@ -155,7 +162,7 @@ public class HoldBookingService {
                 forcedEmail, agent, orderId, bookingRef, sendEmail,
                 exchangeRates.rate(currency, "USD", null).orElse(BigDecimal.ZERO),
                 exchangeRates.rate(currency, offer.price().supplierCurrency(), null).orElse(BigDecimal.ZERO),
-                customerCountryId(passengers), now));
+                customerCountryId(passengers), now, extras));
         HoldBookingWriter.SavedHold saved = writer.saveNew(rows, agent, firstTravelDate(offer),
                 Timestamp.valueOf(now));
 
@@ -163,7 +170,7 @@ public class HoldBookingService {
         try {
             HoldConnector.HoldResult result = connector.hold(account, new HoldConnector.HoldCall(offer.state(),
                     flight.currentResponseIdOrConfirmed(), flight.currentOfferId() != null ? flight.currentOfferId()
-                    : flight.confirmedOfferId(), passengers, forcedEmail, sendEmail, agent.correlationId()));
+                    : flight.confirmedOfferId(), passengers, forcedEmail, sendEmail, agent.correlationId(), extras));
             outcome = outcome(result, offer.supplierName(), now.toLocalDate());
         } catch (RuntimeException e) {
             log.error("[HoldBookingService][hold] booking={} supplier call failed", saved.bookingRef(), e);

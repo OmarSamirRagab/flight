@@ -4,6 +4,7 @@ import com.odeysys.common.bookingpayment.client.BankTicketing;
 import com.odeysys.common.bookingpayment.model.PendingBankPayment;
 import com.odeysys.common.flight.client.BookConnector;
 import com.odeysys.common.flight.client.HoldConnector;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.TicketOutcome;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
@@ -38,6 +39,11 @@ public class NewBookingTicketing implements BankTicketing {
 
     public boolean available(int agencyGroupId, int branchGroupId, int credentialId) {
         return route(agencyGroupId, branchGroupId, credentialId).isPresent();
+    }
+
+    public boolean supportsExtras(int agencyGroupId, int branchGroupId, int credentialId, SelectedExtras extras) {
+        return route(agencyGroupId, branchGroupId, credentialId)
+                .filter(route -> route.connector().supportsExtras(route.account(), extras)).isPresent();
     }
 
     public TicketOutcome issue(Order order) {

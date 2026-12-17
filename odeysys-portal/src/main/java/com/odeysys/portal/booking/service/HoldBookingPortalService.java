@@ -1,8 +1,8 @@
 package com.odeysys.portal.booking.service;
 
-import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.flight.model.BookingAgent;
 import com.odeysys.common.flight.model.ConfirmedFlight;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.service.HoldBookingService;
 import com.odeysys.common.flight.service.SelectedExtrasService;
 import com.odeysys.common.flight.service.PassengerDetailsService;
@@ -22,10 +22,6 @@ import org.springframework.stereotype.Service;
 public class HoldBookingPortalService {
 
     private final PassengerDetailsPortalService passengerDetails;
-    /** Better than holding a seat or a bag that the booking does not contain. */
-    static final String MSG_EXTRAS_NOT_SUPPORTED =
-            "Holding a booking with selected extra services is not supported yet. Please remove them and try again.";
-
     private final HoldBookingService holdService;
     private final SelectedExtrasService selectedExtrasService;
     private final String bookingRefPrefix;
@@ -47,13 +43,11 @@ public class HoldBookingPortalService {
         if (request == null || request.passengers() == null || request.passengers().isEmpty()) {
             throw AddPaxPortalService.passengersRequired();
         }
-        if (!selectedExtrasService.select(flightToken.trim(), AncillaryPortalService.quotes(request.passengers()))
-                .isEmpty()) {
-            throw LegacyApiException.conflict(MSG_EXTRAS_NOT_SUPPORTED);
-        }
+        SelectedExtras extras = selectedExtrasService.forBooking(flightToken.trim(), flight,
+                AncillaryPortalService.quotes(request.passengers()));
         HoldBookingService.Held held = holdService.hold(flightToken.trim(), flight,
                 AddPaxPortalService.toInputs(request.passengers()), request.sendBookingConfirmationEmail(),
-                agent(user), ruleAgent(user));
+                agent(user), ruleAgent(user), extras);
         return new BookAndHoldResponse(held.orderId(), held.bookingRef());
     }
 

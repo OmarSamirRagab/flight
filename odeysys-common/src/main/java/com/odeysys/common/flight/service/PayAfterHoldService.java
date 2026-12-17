@@ -80,8 +80,9 @@ public class PayAfterHoldService implements BankTicketing {
     private final JsonMapper jsonMapper;
     private final Clock clock = Clock.systemDefaultZone();
 
-    /** The held booking before and after the new pricing. */
-    public record Quote(Book book, TripType tripType, FlightOffer stored, FlightOffer repriced, String token) {
+    /** The held booking before and after the new pricing. @param extras what its saved extras cost */
+    public record Quote(Book book, TripType tripType, FlightOffer stored, FlightOffer repriced, String token,
+                        BigDecimal extras) {
     }
 
     /** @param session the bank page to open, null when the wallet paid */
@@ -114,7 +115,8 @@ public class PayAfterHoldService implements BankTicketing {
                 book.id(), repriced, book.agentMarkup()));
         log.info("[PayAfterHoldService][quote] booking={} stored {} now {}", book.bookingRef(),
                 held.offer().pricing().sellingPrice(), repriced.pricing().sellingPrice());
-        return new Quote(book, held.tripType(), held.offer(), repriced, token);
+        return new Quote(book, held.tripType(), held.offer(), repriced, token,
+                repository.findExtrasTotal(book.id()));
     }
 
     /**
@@ -135,7 +137,8 @@ public class PayAfterHoldService implements BankTicketing {
                 .orElseThrow(() -> LegacyApiException.conflict(MSG_NOT_VALID_PCC));
         FlightOffer offer = quote.offer();
         FlightOffer.Pricing pricing = offer.pricing();
-        PaymentAmounts amounts = PaymentCalculator.amounts(mode, pricing.sellingPrice(), pricing.discount(),
+        BigDecimal extras = repository.findExtrasTotal(book.id());
+        PaymentAmounts amounts = PaymentCalculator.amounts(mode, pricing.sellingPrice().add(extras), pricing.discount(),
                 quote.agentMarkup(), surchargePercent, payer.bookingFrom(), payer.roundUpStatus(), payer.decimals());
         if (amounts.payAmount().signum() <= 0 || !payer.currency().equalsIgnoreCase(book.currency())) {
             throw new BookingFailedException(BookAndPayService.MSG_AMOUNT, null, null);
@@ -150,7 +153,7 @@ public class PayAfterHoldService implements BankTicketing {
         if (!quotes.use(token, searcher.agencyCode(), searcher.userId())) {
             throw new BookingFailedException(BookingPaymentEngine.MSG_ERROR, book.orderId(), book.bookingRef());
         }
-        StartedPayment payment = starter.start(payer, book, offer, quote.agentMarkup(), mode, amounts);
+        StartedPayment payment = starter.start(payer, book, offer, quote.agentMarkup(), mode, amounts, extras);
         Order order = new Order(searcher.agencyGroupId(), searcher.branchGroupId(), account.credentialId(),
                 call(book, searcher.correlationId()));
         if (mode.isBank()) {

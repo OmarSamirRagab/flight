@@ -108,7 +108,7 @@ class AncillaryQuoteServiceTest {
 
         String sent = json.writeValueAsString(quote);
         SelectedExtras extras = select(sent);
-        assertThat(extras.total(flight.query())).isEqualTo(30.56);
+        assertThat(extras.total(flight.query())).isEqualByComparingTo("30.56");
         assertThat(extras.passengers().getFirst().meals()).hasSize(1);
 
         assertThatThrownBy(() -> select(sent.replace("\"20.06\"", "\"1.00\""))).isInstanceOfSatisfying(
@@ -119,7 +119,7 @@ class AncillaryQuoteServiceTest {
     }
 
     private SelectedExtras select(String quoteJson) {
-        return extrasService.select("TOK", List.of(new SelectedExtrasService.PassengerQuote(1, true, "T1",
+        return extrasService.select("TOK", "EGP", List.of(new SelectedExtrasService.PassengerQuote(1, true, "T1",
                 json.readValue(quoteJson, Map.class))));
     }
 

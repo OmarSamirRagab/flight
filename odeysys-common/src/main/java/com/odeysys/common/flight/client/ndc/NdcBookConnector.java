@@ -3,6 +3,7 @@ package com.odeysys.common.flight.client.ndc;
 import com.odeysys.common.flight.client.BookConnector;
 import com.odeysys.common.flight.client.HoldConnector;
 import com.odeysys.common.flight.model.PassengerInput;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.TicketOutcome;
 import lombok.extern.slf4j.Slf4j;
@@ -25,8 +26,8 @@ import java.util.Optional;
 /**
  * Book and ticket through the NDC integration service: port of ttesb-tt {@code NDCBookingOperation} V1
  * ({@code refactor/operations}) and V2 ({@code v2/operations}). One call books and tickets, also for the GDS suppliers
- * of the service, so legacy's separate ticketing step (a no-op for them) is not needed. Extras are sent empty and
- * {@code bspCommissionType} null, as {@link NdcHoldConnector}.
+ * of the service, so legacy's separate ticketing step (a no-op for them) is not needed. The chosen extras
+ * go with it and {@code bspCommissionType} is null, as in {@link NdcHoldConnector}.
  * <p>
  * Stricter than legacy about what "failed" means, because the caller gives the money back: only a refusal of the
  * service or a connection that was never made is a failure. A timeout, a broken connection, a gateway error without a
@@ -59,6 +60,11 @@ public class NdcBookConnector implements BookConnector {
     @Override
     public boolean supports(SupplierAccount account) {
         return catalog.find(account.supplierName()).isPresent();
+    }
+
+    @Override
+    public boolean supportsExtras(SupplierAccount account, SelectedExtras extras) {
+        return NdcHoldConnector.canCarry(account.supplierName(), extras);
     }
 
     @Override

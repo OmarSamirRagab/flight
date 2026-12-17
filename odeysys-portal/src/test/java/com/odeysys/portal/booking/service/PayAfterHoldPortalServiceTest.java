@@ -55,10 +55,14 @@ class PayAfterHoldPortalServiceTest {
     }
 
     private void quote(String stored, String repriced) {
+        quote(stored, repriced, BigDecimal.ZERO);
+    }
+
+    private void quote(String stored, String repriced, BigDecimal extras) {
         HeldBookingRepository.Book book = mock(HeldBookingRepository.Book.class);
         when(book.agentMarkup()).thenReturn(new BigDecimal("5"));
         when(service.quote(any(), eq(200L))).thenReturn(new PayAfterHoldService.Quote(book, TripType.ONE_WAY,
-                offer(stored), offer(repriced), "QTOK"));
+                offer(stored), offer(repriced), "QTOK", extras));
     }
 
     @Test
@@ -96,5 +100,16 @@ class PayAfterHoldPortalServiceTest {
         assertThatThrownBy(() -> portal.fareConfirm(noFlights, new PayAfterHoldRequest(200L, null, null, null)))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(401));
         verify(service, never()).quote(any(), anyLong());
+    }
+
+    @Test
+    void theExtrasOfTheHoldAreShownInEveryPrice() {
+        quote("132.40", "132.40", new BigDecimal("30.50"));
+        PayAfterHoldFareConfirmResponse response = portal.fareConfirm(USER, new PayAfterHoldRequest(200L, null,
+                null, null));
+        // 141 + 30.50, shown in whole units as legacy
+        assertThat(response.oldPrice().amount()).isEqualByComparingTo("172");
+        assertThat(response.currentPrice().amount()).isEqualByComparingTo("172");
+        assertThat(response.totalAmountAfterHold().amount()).isEqualByComparingTo("158.90");
     }
 }

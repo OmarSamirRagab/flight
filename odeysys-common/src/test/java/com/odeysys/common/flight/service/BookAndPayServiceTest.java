@@ -1,5 +1,8 @@
 package com.odeysys.common.flight.service;
 
+import com.odeysys.common.flight.model.HoldBookingRows;
+import com.odeysys.common.flight.model.PaxType;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.bookingpayment.client.BankGateway;
 import com.odeysys.common.bookingpayment.model.BookingTarget;
 import com.odeysys.common.bookingpayment.model.Payer;
@@ -108,9 +111,13 @@ class BookAndPayServiceTest {
     }
 
     private BookAndPayService.Request request(PaymentMode mode, ConfirmedFlight flight) {
+        return request(mode, flight, SelectedExtras.NONE);
+    }
+
+    private BookAndPayService.Request request(PaymentMode mode, ConfirmedFlight flight, SelectedExtras extras) {
         return new BookAndPayService.Request("TOK", flight, List.of(HoldBookingRowsBuilderTest.adult()), true, AGENT,
                 new PassengerDetailsService.Agent("AGN1", "BR1", "11", "12", 1, "agent@x.com", "100", true), PAYER,
-                mode, new BigDecimal(mode.isBank() ? "2" : "0"), "https://f/return", null);
+                mode, new BigDecimal(mode.isBank() ? "2" : "0"), "https://f/return", null, extras);
     }
 
     private void walletOutcome(TicketOutcome outcome) {
@@ -305,7 +312,58 @@ class BookAndPayServiceTest {
         BookAndPayService.Request r = request(PaymentMode.WALLET, flight);
         assertThatThrownBy(() -> service.bookAndPay(new BookAndPayService.Request(r.token(), r.flight(),
                 List.of(noName), true, r.agent(), r.ruleAgent(), r.payer(), r.mode(), r.surchargePercent(), null,
-                null))).isInstanceOf(LegacyErrorModelException.class);
+                null, SelectedExtras.NONE))).isInstanceOf(LegacyErrorModelException.class);
+        verifyNothingSaved();
+    }
+
+    /** A bag of 20.50 (supplier 2) and a seat of 10. */
+    private static SelectedExtras extras() {
+        return new SelectedExtras(List.of(ExtraRowsBuilderTest.passenger("T1", PaxType.ADT, true, List.of(),
+                List.of(ExtraRowsBuilderTest.bag("B20", "20.50", 2, true, "S1", "CAI", "JED")),
+                List.of(ExtraRowsBuilderTest.seat("1A", 10, "S1", "CAI", "JED")))));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theExtrasAreChargedSavedAndSentAlike() {
+        walletOutcome(BOOKED);
+        when(connector.supportsExtras(any(), any())).thenReturn(true);
+        when(connector.book(any(), any())).thenReturn(BOOKED);
+        SelectedExtras extras = extras();
+        service.bookAndPay(request(PaymentMode.WALLET, flight, extras));
+
+        assertThat(savedAmounts().payAmount()).isEqualByComparingTo("158.50");
+        ArgumentCaptor<HoldBookingRows> rows = ArgumentCaptor.forClass(HoldBookingRows.class);
+        verify(starter).create(rows.capture(), any(), any(), any(), anyInt(), any(), any(), any());
+        assertThat(rows.getValue().extrasTotal()).isEqualByComparingTo("30.50");
+        assertThat(rows.getValue().extras()).hasSize(2);
+        ArgumentCaptor<Supplier<TicketOutcome>> call = ArgumentCaptor.forClass(Supplier.class);
+        verify(engine).payWithWallet(any(), any(), call.capture());
+        call.getValue().get();
+        verify(connector).book(eq(ACCOUNT), org.mockito.ArgumentMatchers.argThat(c -> extras.equals(c.extras())));
+    }
+
+    @Test
+    void theBankChargesTheExtrasAndTheWaitingBookingKeepsThem() {
+        when(engine.openBankPayment(any(), any(), any())).thenReturn(
+                new BankGateway.Session("M1", "S1", "proof", "136.00", null));
+        when(connector.supportsExtras(any(), any())).thenReturn(true);
+        when(connector.book(any(), any())).thenReturn(BOOKED);
+        service.bookAndPay(request(PaymentMode.BANQUE_MISR, flight, extras()));
+
+        // card 158.50 + agent markup 5 + 2% of 158.50
+        assertThat(savedAmounts().gatewayAmount()).isEqualByComparingTo("166.67");
+        ArgumentCaptor<PendingBankPayment> pending = ArgumentCaptor.forClass(PendingBankPayment.class);
+        verify(engine).openBankPayment(pending.capture(), any(), any());
+        ticketing.issue(pending.getValue());
+        verify(connector).book(eq(ACCOUNT), org.mockito.ArgumentMatchers.argThat(c -> extras().equals(c.extras())));
+    }
+
+    @Test
+    void extrasTheSupplierCallCannotCarryRefuseTheBooking() {
+        when(connector.supportsExtras(any(), any())).thenReturn(false);
+        assertThatThrownBy(() -> service.bookAndPay(request(PaymentMode.WALLET, flight, extras())))
+                .isInstanceOfSatisfying(LegacyApiException.class, e -> assertThat(e.getStatus()).isEqualTo(409));
         verifyNothingSaved();
     }
 }

@@ -93,6 +93,7 @@ class PayAfterHoldServiceTest {
         when(repository.findSegments(200)).thenReturn(segments());
         when(repository.findLegs(200)).thenReturn(legs());
         when(repository.findPassengers(200)).thenReturn(passengers());
+        when(repository.findExtrasTotal(200)).thenReturn(BigDecimal.ZERO);
         accounts = mock(SupplierAccountRepository.class);
         when(accounts.findSearchAccounts(11, 12)).thenReturn(List.of(ACCOUNT));
         connector = mock(PayAfterHoldConnector.class);
@@ -105,7 +106,7 @@ class PayAfterHoldServiceTest {
         when(quotes.save(any())).thenReturn("QTOK");
         when(quotes.use("QTOK", "AGN1", 7)).thenReturn(true);
         starter = mock(PayAfterHoldStarter.class);
-        when(starter.start(any(), any(), any(), any(), any(), any())).thenAnswer(call -> new StartedPayment(300,
+        when(starter.start(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> new StartedPayment(300,
                 "ODY-TR1", call.getArgument(4), call.getArgument(5), new BookingTarget(100, 200, "ORD", "REF",
                 BigDecimal.TEN, null, 7, 3, 42)));
         wallet = mock(WalletService.class);
@@ -192,7 +193,7 @@ class PayAfterHoldServiceTest {
         assertThat(paid).isEqualTo(new PayAfterHoldService.Paid("ORD", "REF", "ODY-TR1", null));
         ArgumentCaptor<PaymentAmounts> amounts = ArgumentCaptor.forClass(PaymentAmounts.class);
         verify(starter).start(eq(PAYER), any(), any(), eq(new BigDecimal("5")), eq(PaymentMode.WALLET),
-                amounts.capture());
+                amounts.capture(), eq(BigDecimal.ZERO));
         // new selling 137 - discount 4
         assertThat(amounts.getValue().payAmount()).isEqualByComparingTo("133");
         ArgumentCaptor<Supplier<TicketOutcome>> ticketing = ArgumentCaptor.forClass(Supplier.class);
@@ -234,7 +235,7 @@ class PayAfterHoldServiceTest {
         assertThatThrownBy(() -> service.pay(SEARCHER, PAYER, "UNKNOWN", 200, PaymentMode.WALLET, BigDecimal.ZERO,
                 null, null)).isInstanceOfSatisfying(LegacyErrorModelException.class,
                 e -> assertThat(e.getStatus()).isEqualTo(410));
-        verify(starter, never()).start(any(), any(), any(), any(), any(), any());
+        verify(starter, never()).start(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -251,7 +252,7 @@ class PayAfterHoldServiceTest {
         assertThatThrownBy(() -> service.pay(SEARCHER, PAYER, "QTOK", 200, PaymentMode.WALLET, BigDecimal.ZERO, null,
                 null)).hasMessage(BookingPaymentEngine.MSG_WALLET);
         verify(quotes, never()).use(any(), any(), anyLongInt());
-        verify(starter, never()).start(any(), any(), any(), any(), any(), any());
+        verify(starter, never()).start(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -277,5 +278,17 @@ class PayAfterHoldServiceTest {
     @SuppressWarnings("unused")
     private static long unused() {
         return anyLong();
+    }
+
+    @Test
+    void theExtrasOfTheHoldArePaidWithIt() {
+        quoted();
+        when(repository.findExtrasTotal(200)).thenReturn(new BigDecimal("30.50"));
+        when(engine.payWithWallet(any(), any(), any())).thenReturn(new BookingPaymentEngine.WalletPayment(
+                TicketOutcome.booked("APNR", "GPNR", null, List.of()), true));
+        service.pay(SEARCHER, PAYER, "QTOK", 200, PaymentMode.WALLET, BigDecimal.ZERO, null, null);
+        ArgumentCaptor<PaymentAmounts> amounts = ArgumentCaptor.forClass(PaymentAmounts.class);
+        verify(starter).start(any(), any(), any(), any(), any(), amounts.capture(), eq(new BigDecimal("30.50")));
+        assertThat(amounts.getValue().payAmount()).isEqualByComparingTo("163.50");
     }
 }

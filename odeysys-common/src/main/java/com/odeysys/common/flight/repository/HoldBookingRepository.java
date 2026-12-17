@@ -1,5 +1,6 @@
 package com.odeysys.common.flight.repository;
 
+import com.odeysys.common.flight.model.HoldBookingRows;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -30,7 +31,7 @@ public class HoldBookingRepository {
     public enum Table {
         TT_TS_AGENT_ORDER, TT_TS_AGENT_ORDER_PRODUCT_REF, TT_TS_AGENT_ORDER_CUSTOMER, TT_TS_FLIGHT_BOOK,
         TT_TS_FB_SEGMENT_DETAIL, TT_TS_FB_PASSENGER_DETAIL, TT_TS_FB_PAX_SEG_BOOK_DETAIL, TT_TS_FB_FLIGHTS_LEG_DETAIL,
-        TT_TS_FB_INVOICE_DETAIL
+        TT_TS_FB_INVOICE_DETAIL, TT_TS_FB_PASSENGER_SSR
     }
 
     private static final Pattern COLUMN = Pattern.compile("[A-Z0-9_]+");
@@ -74,6 +75,19 @@ public class HoldBookingRepository {
                 .params(flightBookId, bookingRef, json).update();
     }
 
+    /** The extra and, when it has a code, its {@code TT_TS_FB_PASSENGER_SSR_CODE} row (legacy wrote the code only there). */
+    public void insertExtra(long flightBookId, HoldBookingRows.ExtraRow extra) {
+        Map<String, Object> row = extra.columns();
+        insertChild(Table.TT_TS_FB_PASSENGER_SSR, flightBookId, row);
+        if (extra.code() != null && !extra.code().isEmpty()) {
+            jdbc.sql("""
+                            INSERT INTO TT_TS_FB_PASSENGER_SSR_CODE (FLIGHT_BOOK_ID, PASSENGER_NO, LEG_NO, SSR_NO, SSR_CODE)
+                            VALUES (?, ?, ?, ?, ?)""")
+                    .params(flightBookId, row.get("PASSENGER_NO"), row.get("LEG_NO"), row.get("SSR_NO"), extra.code())
+                    .update();
+        }
+    }
+
     public void insertNdcResponse(long flightBookId, String bookingRef) {
         jdbc.sql("INSERT INTO TT_TS_FB_NDC_RESPONSE (FLIGHT_BOOK_ID, FB_BOOKING_REF_NO, NDC_RESPONSE_ID) VALUES (?, ?, NULL)")
                 .params(flightBookId, bookingRef).update();
@@ -112,15 +126,19 @@ public class HoldBookingRepository {
     /** {@code pnr} / {@code gdsPnr} null keep the stored value, as legacy. */
     public void updateSegments(long flightBookId, int bookingStatus, String pnr, String gdsPnr, Timestamp now) {
         jdbc.sql("""
-                        UPDATE TT_TS_FB_SEGMENT_DETAIL SET SSR_TOTAL_AMOUNT = 0, AIRLINE_PNR = COALESCE(?, AIRLINE_PNR),
+                        UPDATE TT_TS_FB_SEGMENT_DETAIL SET SSR_TOTAL_AMOUNT = COALESCE((SELECT i.SSR_AMOUNT
+                                FROM TT_TS_FB_INVOICE_DETAIL i WHERE i.ID = ? AND i.VENDOR_SEQ = 1), 0), AIRLINE_PNR = COALESCE(?, AIRLINE_PNR),
                             SP_PNR = COALESCE(?, SP_PNR), UNIVERSAL_RECORD_LOCATOR = '', RESERVATION_RECORD_LOCATOR = '',
                             BOOKING_STATUS = ?, LAST_MOD_TIME = ?
                         WHERE ID = ?""")
-                .params(pnr, gdsPnr, bookingStatus, now, flightBookId).update();
+                .params(flightBookId, pnr, gdsPnr, bookingStatus, now, flightBookId).update();
     }
 
+    /** The passengers' tickets and extras. */
     public void updatePaxSegments(long flightBookId, int bookingStatus) {
         jdbc.sql("UPDATE TT_TS_FB_PAX_SEG_BOOK_DETAIL SET TICKET_BOOKING_STATUS = ? WHERE ID = ?")
+                .params(bookingStatus, flightBookId).update();
+        jdbc.sql("UPDATE TT_TS_FB_PASSENGER_SSR SET BOOKING_STATUS = ? WHERE ID = ?")
                 .params(bookingStatus, flightBookId).update();
     }
 

@@ -48,9 +48,10 @@ public class PayAfterHoldPortalService {
         TripType tripType = quote.tripType();
         BigDecimal agentMarkup = quote.book().agentMarkup();
         String currency = user.getAgencyCurrency();
-        Money oldPrice = money(FareConfirmationPortalService.total(quote.stored(), agentMarkup), currency, tripType,
-                user.getRoundUpStatus(), 0);
-        Money currentPrice = money(FareConfirmationPortalService.total(quote.repriced(), agentMarkup), currency,
+        double extras = quote.extras().doubleValue();
+        Money oldPrice = money(FareConfirmationPortalService.total(quote.stored(), agentMarkup), extras, currency,
+                tripType, user.getRoundUpStatus(), 0);
+        Money currentPrice = money(FareConfirmationPortalService.total(quote.repriced(), agentMarkup), extras, currency,
                 tripType, user.getRoundUpStatus(), 0);
         double afterHold = FareConfirmationPortalService.total(quote.repriced(), agentMarkup);
         if (user.getAgentId() != null) {
@@ -61,7 +62,7 @@ public class PayAfterHoldPortalService {
                 : responseMapper.mapOffers(Map.of(UUID.randomUUID().toString(), quote.repriced()), tripType,
                 user.getRoundUpStatus(), user.getActualDecimalCount(), agentMarkup);
         return new PayAfterHoldFareConfirmResponse(oldPrice, currentPrice, fareStatus, flight, null, quote.token(),
-                money(afterHold, currency, tripType, user.getRoundUpStatus(), user.getActualDecimalCount()));
+                money(afterHold, extras, currency, tripType, user.getRoundUpStatus(), user.getActualDecimalCount()));
     }
 
     public BookAndPayResponse pay(PortalSessionUser user, String flightToken, PayAfterHoldRequest request,
@@ -96,9 +97,9 @@ public class PayAfterHoldPortalService {
         }
     }
 
-    /** Legacy {@code calculateTotalUpdatedPriceAsMoneyWithSSR} without extras. */
-    private static Money money(double total, String currency, TripType tripType, int roundUpStatus, int decimals) {
-        return FareRecheckPortalService.priceWithExtras(total, 0, currency, tripType, roundUpStatus, decimals);
+    /** Legacy {@code calculateTotalUpdatedPriceAsMoneyWithSSR}. */
+    private static Money money(double total, double extras, String currency, TripType tripType, int roundUpStatus, int decimals) {
+        return FareRecheckPortalService.priceWithExtras(total, extras, currency, tripType, roundUpStatus, decimals);
     }
 
     static double total(FlightOffer offer, BigDecimal agentMarkup) {

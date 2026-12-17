@@ -1,5 +1,9 @@
 package com.odeysys.common.flight.service;
 
+import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.dto.ServiceQuote.BaggageMeta;
+import com.odeysys.common.flight.dto.ServiceQuote.MealMeta;
+import com.odeysys.common.flight.dto.ServiceQuote.SelectedSeat;
 import com.odeysys.common.flight.model.BookingAgent;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.FlightOffer;
@@ -7,6 +11,7 @@ import com.odeysys.common.flight.model.FlightSearchQuery;
 import com.odeysys.common.flight.model.HoldBookingRows;
 import com.odeysys.common.flight.model.PassengerInput;
 import com.odeysys.common.flight.model.PaxType;
+import com.odeysys.common.flight.model.SelectedExtras;
 import com.odeysys.common.flight.model.TripType;
 
 import java.math.BigDecimal;
@@ -39,8 +44,8 @@ import java.util.stream.Collectors;
  * <p>Legacy {@code FlightOption} / {@code FlightFare} values of an NDC offer, as its mapper filled them: every journey
  * option carried the WHOLE offer price ({@code MapPriceDetails} per option), totals and per passenger type amounts are
  * for all passengers of the type, fees were never set (0), and the pricing stage added markup, service charge,
- * discount, agency markup and the agent's on-the-fly markup. Extras (baggage, meals, seats, bundles) are 0: the
- * ancillary steps are not ported. Branch markup is 0: legacy moved the on-the-fly markup to the branch only for
+ * discount, agency markup and the agent's on-the-fly markup. The chosen extras
+ * ({@link ExtraRowsBuilder}) are added to the amounts legacy added them to. Branch markup is 0: legacy moved the on-the-fly markup to the branch only for
  * Galileo and Amadeus. Supplier-specific branches of the legacy code for suppliers that are not NDC integration
  * suppliers (AirCairo TPC rounding, Ethiopia, FlyEgypt, AirArabia cabin baggage) never apply.
  */
@@ -64,7 +69,8 @@ public final class HoldBookingRowsBuilder {
      */
     public record Input(ConfirmedFlight flight, List<PassengerInput> passengers, String forcedEmail,
                         BookingAgent agent, String orderId, String bookingRef, boolean sendEmail, BigDecimal usdRate,
-                        BigDecimal agencyToSupplierRoe, String customerCountryId, LocalDateTime now) {
+                        BigDecimal agencyToSupplierRoe, String customerCountryId, LocalDateTime now,
+                        SelectedExtras extras) {
     }
 
     /** Legacy {@code generateOrderId(agencyCode + agency3, branch3 + "ORD")} (branch user: the branch code), upper case. */
@@ -83,6 +89,16 @@ public final class HoldBookingRowsBuilder {
         FlightOffer offer = flight.offer();
         Fare fare = Fare.of(flight);
         Timestamp now = Timestamp.valueOf(in.now());
+        List<HoldBookingRows.ExtraRow> extraRows = ExtraRowsBuilder.build(in.bookingRef(), fare.currency,
+                flight.tripType(), bookedJourneys(offer, flight.tripType()), in.extras());
+        BigDecimal extras = in.extras().total(flight.query());
+        BigDecimal savedExtras = extraRows.stream().map(r -> (BigDecimal) r.columns().get("SSR_AMOUNT"))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (savedExtras.compareTo(extras) != 0) {
+            // What is saved must be what is charged (e.g. other passengers than the flight was confirmed for).
+            throw new LegacyErrorModelException(400, SelectedExtrasService.MSG_INVALID_REQUEST);
+        }
+        BigDecimal actualExtras = actualExtras(in.extras(), fare.rate);
         BookingAgent agent = in.agent();
         // Legacy wrote String.valueOf(null) for a branch user's agency.
         String agencyId = String.valueOf(agent.agencyCode());
@@ -94,7 +110,8 @@ public final class HoldBookingRowsBuilder {
         order.put("BRANCH_ID", branchId);
         order.put("ORDER_TYPE", 0);
         order.put("ORDER_STATUS", 0);
-        order.put("ORDER_TOTAL", fare.odeysys.subtract(fare.discount).add(fare.agencyMarkup).add(fare.agentMarkup));
+        order.put("ORDER_TOTAL", fare.odeysys.subtract(fare.discount).add(fare.agencyMarkup).add(fare.agentMarkup)
+                .add(extras));
         order.put("ORDER_CURRENCY", fare.currency);
         order.put("CREATION_TIME", now);
         order.put("CREATED_BY", agent.userId());
@@ -154,7 +171,8 @@ public final class HoldBookingRowsBuilder {
         List<FlightOffer.Journey> journeys = bookedJourneys(offer, trip);
         FlightSearchQuery query = flight.query();
 
-        BigDecimal agentAmt = fare.base.add(fare.tax).add(fare.markup).add(fare.serviceCharge).subtract(fare.discount);
+        BigDecimal agentAmt = fare.base.add(fare.tax).add(fare.markup).add(fare.serviceCharge).subtract(fare.discount)
+                .add(extras);
         Map<String, Object> book = row();
         book.put("FB_BOOKING_REF_NO", in.bookingRef());
         book.put("ORDER_ID", in.orderId());
@@ -272,10 +290,10 @@ public final class HoldBookingRowsBuilder {
         invoice.put("AIRLINE_CODE", journeys.getFirst().segments().getLast().marketingCarrier());
         invoice.put("BASE_FARE", fare.actualBase);
         invoice.put("FEE_N_TAXES", fare.actualTax);
-        invoice.put("FLIGHT_FARE", fare.actualTotal);
+        invoice.put("FLIGHT_FARE", fare.actualTotal.add(actualExtras));
         invoice.put("ODEYSYS_MARKUP", fare.markup);
         invoice.put("ODEYSYS_SERVICE_CHARGE", fare.serviceCharge);
-        invoice.put("ODEYSYS_FARE", fare.odeysys.subtract(fare.discount));
+        invoice.put("ODEYSYS_FARE", fare.odeysys.subtract(fare.discount).add(extras));
         invoice.put("ODEYSYS_DISCOUNT", fare.discount);
         invoice.put("ODEYSYS_BSP_COMMISION", 0);
         invoice.put("ODEYSYS_BSP_COMMISSION_PER", 0);
@@ -286,7 +304,7 @@ public final class HoldBookingRowsBuilder {
         invoice.put("ODEYSYS_AGENCY_MARKUP", fare.agencyMarkup);
         invoice.put("ODEYSYS_AGENT_ONFLY_MARKUP", fare.agentMarkup);
         invoice.put("AGENT_AMT_TO_RECEIVE", agentAmt);
-        invoice.put("SUPPLIER_AMT_TO_PAY", fare.actualTotal);
+        invoice.put("SUPPLIER_AMT_TO_PAY", fare.actualTotal.add(actualExtras));
         invoice.put("ODEYSYS_STAFF_MARKDOWN", 0);
         invoice.put("AGENCY_INVOICE_AMT", agentAmt.add(fare.agencyMarkup).add(fare.agentMarkup));
         invoice.put("UCCF_TRANSACTION_CHARGE", 0);
@@ -300,7 +318,7 @@ public final class HoldBookingRowsBuilder {
         invoice.put("CREATION_TIME", now);
         invoice.put("TRANSACTION_ID", "0");
         invoice.put("SUPPLIER_APPROVAL_CODE", null);
-        invoice.put("SSR_AMOUNT", 0);
+        invoice.put("SSR_AMOUNT", actualExtras);
         invoice.put("INVOICE_TYPE", 0);
         invoice.put("FARE_TYPE", journeys.getFirst().fare() == null ? null : journeys.getFirst().fare().fareType());
         invoice.put("BRANCH_ONFLY_MARKUP", BigDecimal.ZERO);
@@ -335,7 +353,28 @@ public final class HoldBookingRowsBuilder {
                 p.in.firstName(), p.in.lastName(), p.documentId())).toList();
 
         return new HoldBookingRows(in.orderId(), in.bookingRef(), order, productRef, customer, book, segments,
-                passengers, paxSegments, legs, invoice, taxes, travellers, hashes, journeyKeys, passengerKeys);
+                passengers, paxSegments, legs, invoice, taxes, travellers, hashes, journeyKeys, passengerKeys, extraRows,
+                extras);
+    }
+
+    /**
+     * Baggage, meals and seats in the supplier currency (legacy {@code actualSsr*}; it lost the seats' amount). Bundles
+     * are not in it, as legacy.
+     */
+    private static BigDecimal actualExtras(SelectedExtras extras, BigDecimal rate) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (SelectedExtras.PassengerExtras p : extras.passengers()) {
+            for (BaggageMeta bag : p.baggage()) {
+                total = total.add(BigDecimal.valueOf(bag.actualAmount()));
+            }
+            for (MealMeta meal : p.meals()) {
+                total = total.add(BigDecimal.valueOf(meal.actualMealCharge()));
+            }
+            for (SelectedSeat seat : p.seats()) {
+                total = total.add(BigDecimal.valueOf(seat.price()).divide(rate, 2, RoundingMode.HALF_UP));
+            }
+        }
+        return total;
     }
 
     /** One way: the first journey; round trip: the first and last (legacy onward / return options); multi-city: all. */

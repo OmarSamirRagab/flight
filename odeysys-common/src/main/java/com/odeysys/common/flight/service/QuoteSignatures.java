@@ -14,41 +14,41 @@ final class QuoteSignatures {
     private QuoteSignatures() {
     }
 
-    static BundleMeta signed(QuoteSigner signer, String token, BundleMeta m) {
+    static BundleMeta signed(QuoteSigner signer, String scope, BundleMeta m) {
         return new BundleMeta(m.adultTotalPrice(), m.adultTotalTax(), m.adultFeePrice(),
                 m.childTotalPrice(), m.childTotalTax(), m.childFeePrice(), m.infantTotalPrice(), m.infantTotalTax(),
                 m.infantFeePrice(), m.bundleCode(), m.bundleName(), m.origin(), m.destination(), m.includedServices(),
-                m.flightId(), m.expiresAt(), signer.sign(token, "bundle", fields(m)));
+                m.flightId(), m.expiresAt(), signer.sign(scope, "bundle", fields(m)));
     }
 
-    static boolean valid(QuoteSigner signer, String token, BundleMeta m) {
-        return signer.valid(m.signature(), m.expiresAt(), token, "bundle", fields(m));
+    static boolean valid(QuoteSigner signer, String scope, BundleMeta m) {
+        return signer.valid(m.signature(), m.expiresAt(), scope, "bundle", fields(m));
     }
 
-    static String sign(QuoteSigner signer, String token, BaggageMeta m) {
-        return signer.sign(token, "baggage", fields(m));
+    static String sign(QuoteSigner signer, String scope, BaggageMeta m) {
+        return signer.sign(scope, "baggage", fields(m));
     }
 
-    static boolean valid(QuoteSigner signer, String token, BaggageMeta m) {
-        return signer.valid(m.signature(), m.expiresAt(), token, "baggage", fields(m));
+    static boolean valid(QuoteSigner signer, String scope, BaggageMeta m) {
+        return signer.valid(m.signature(), m.expiresAt(), scope, "baggage", fields(m));
     }
 
-    static String sign(QuoteSigner signer, String token, MealMeta m) {
-        return signer.sign(token, "meal", fields(m));
+    static String sign(QuoteSigner signer, String scope, MealMeta m) {
+        return signer.sign(scope, "meal", fields(m));
     }
 
-    static boolean valid(QuoteSigner signer, String token, MealMeta m) {
-        return signer.valid(m.signature(), m.expiresAt(), token, "meal", fields(m));
+    static boolean valid(QuoteSigner signer, String scope, MealMeta m) {
+        return signer.valid(m.signature(), m.expiresAt(), scope, "meal", fields(m));
     }
 
     /** @param eligible a seat the passenger may not take gets a signature that does not pass as a chosen seat's */
-    static String signSeat(QuoteSigner signer, String token, boolean eligible, String segmentId, String cellId,
+    static String signSeat(QuoteSigner signer, String scope, boolean eligible, String segmentId, String cellId,
                            String cellCode, double price, long expiresAt) {
-        return signer.sign(token, eligible ? "seat" : "seat-not-eligible", segmentId, cellId, cellCode, price, expiresAt);
+        return signer.sign(scope, eligible ? "seat" : "seat-not-eligible", segmentId, cellId, cellCode, price, expiresAt);
     }
 
-    static boolean valid(QuoteSigner signer, String token, SelectedSeat s) {
-        return signer.valid(s.signature(), s.expiresAt(), token, "seat", s.segmentCode(), s.cellId(), s.cellCode(),
+    static boolean valid(QuoteSigner signer, String scope, SelectedSeat s) {
+        return signer.valid(s.signature(), s.expiresAt(), scope, "seat", s.segmentCode(), s.cellId(), s.cellCode(),
                 s.price(), s.expiresAt());
     }
 

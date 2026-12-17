@@ -20,6 +20,8 @@ import java.time.Instant;
  * @param currentResponseId     supplier response id of the latest passenger step (add-pax), null until one ran
  * @param fareCheckRequired     the supplier wants the fare checked with the chosen extras before booking (ssr-quote,
  *                              legacy {@code FlightOption.fareCheckAncillariesRequired})
+ * @param checkedExtras         the extras the supplier confirmed in the last fare check, at its prices; null when there
+ *                              was none since the latest passenger step
  */
 public record ConfirmedFlight(
         int userId,
@@ -37,7 +39,8 @@ public record ConfirmedFlight(
         Instant createdAt,
         String currentOfferId,
         String currentResponseId,
-        boolean fareCheckRequired) {
+        boolean fareCheckRequired,
+        SelectedExtras checkedExtras) {
 
     /** A flight right after fare confirmation: no passenger step yet. */
     public ConfirmedFlight(int userId, String agencyCode, TripType tripType, boolean fareMismatch, String bookingCycleId,
@@ -45,7 +48,7 @@ public record ConfirmedFlight(
                            String fareConfirmResponseId, String confirmedOfferId, ConfirmedOfferFlags flags,
                            boolean upsell, Instant createdAt) {
         this(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query, offer,
-                fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, null, null, false);
+                fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, null, null, false, null);
     }
 
     /**
@@ -56,11 +59,11 @@ public record ConfirmedFlight(
         return currentResponseId != null ? currentResponseId : fareConfirmResponseId;
     }
 
-    /** The same flight with the offer identity of the latest passenger step; the confirmed ids are kept. */
+    /** The same flight with the offer identity of the latest passenger step; earlier checked extras no longer count. */
     public ConfirmedFlight withCurrentIdentity(String newOfferId, String newResponseId) {
         return new ConfirmedFlight(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query,
                 offer, fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, newOfferId, newResponseId,
-                fareCheckRequired);
+                fareCheckRequired, null);
     }
 
     /** The same with the ids a later step answered; an empty one keeps the latest known id (legacy {@code firstNonEmpty}). */
@@ -73,13 +76,19 @@ public record ConfirmedFlight(
     public ConfirmedFlight withFareCheckRequired(boolean required) {
         return new ConfirmedFlight(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query,
                 offer, fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, currentOfferId,
-                currentResponseId, required);
+                currentResponseId, required, checkedExtras);
+    }
+
+    public ConfirmedFlight withCheckedExtras(SelectedExtras extras) {
+        return new ConfirmedFlight(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query,
+                offer, fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, currentOfferId,
+                currentResponseId, fareCheckRequired, extras);
     }
 
     /** The same flight with a re-priced offer (fare recheck); ids, markup and passenger-step identity are kept. */
     public ConfirmedFlight withOffer(FlightOffer newOffer) {
         return new ConfirmedFlight(userId, agencyCode, tripType, fareMismatch, bookingCycleId, agentMarkup, query,
                 newOffer, fareConfirmResponseId, confirmedOfferId, flags, upsell, createdAt, currentOfferId,
-                currentResponseId, fareCheckRequired);
+                currentResponseId, fareCheckRequired, checkedExtras);
     }
 }

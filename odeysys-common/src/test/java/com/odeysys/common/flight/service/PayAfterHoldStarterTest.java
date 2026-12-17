@@ -56,7 +56,7 @@ class PayAfterHoldStarterTest {
     @Test
     void aNewPriceIsWrittenOnTheHoldBeforeThePaymentStarts() {
         starter.start(PAYER, PayAfterHoldServiceTest.book(3, null, "AJet"), offer("137", "7"), new BigDecimal("5"),
-                PaymentMode.WALLET, AMOUNTS);
+                PaymentMode.WALLET, AMOUNTS, BigDecimal.ZERO);
 
         ArgumentCaptor<HeldBookingRepository.Fares> fares = ArgumentCaptor.forClass(HeldBookingRepository.Fares.class);
         verify(repository).updateFares(eq(200L), fares.capture(), eq(7), any());
@@ -71,7 +71,7 @@ class PayAfterHoldStarterTest {
     @Test
     void anUnchangedPriceIsNotWritten() {
         starter.start(PAYER, PayAfterHoldServiceTest.book(3, null, "AJet"), offer("132", "7"), new BigDecimal("5"),
-                PaymentMode.WALLET, AMOUNTS);
+                PaymentMode.WALLET, AMOUNTS, BigDecimal.ZERO);
         verify(repository, never()).updateFares(anyLong(), any(), anyInt(), any());
     }
 
@@ -79,8 +79,22 @@ class PayAfterHoldStarterTest {
     void aHoldThatLeftItsStatusIsNotRepriced() {
         when(repository.updateFares(anyLong(), any(), anyInt(), any())).thenReturn(0);
         assertThatThrownBy(() -> starter.start(PAYER, PayAfterHoldServiceTest.book(3, null, "AJet"),
-                offer("137", "7"), BigDecimal.ZERO, PaymentMode.WALLET, AMOUNTS))
+                offer("137", "7"), BigDecimal.ZERO, PaymentMode.WALLET, AMOUNTS, BigDecimal.ZERO))
                 .isInstanceOf(BookingFailedException.class);
         verify(transactions, never()).start(any(), any(), any(), any());
+    }
+
+    @Test
+    void theSavedExtrasStayInTheAmountsOfARepricedHold() {
+        starter.start(PAYER, PayAfterHoldServiceTest.book(3, null, "AJet"), offer("137", "7"), new BigDecimal("5"),
+                PaymentMode.WALLET, AMOUNTS, new BigDecimal("30.50"));
+        ArgumentCaptor<HeldBookingRepository.Fares> fares = ArgumentCaptor.forClass(HeldBookingRepository.Fares.class);
+        verify(repository).updateFares(eq(200L), fares.capture(), eq(7), any());
+        assertThat(fares.getValue().odeysysFare()).isEqualByComparingTo("133");
+        assertThat(fares.getValue().agentAmount()).isEqualByComparingTo("163.50");
+        assertThat(fares.getValue().invoiceAmount()).isEqualByComparingTo("175.50");
+        ArgumentCaptor<BookingTarget> target = ArgumentCaptor.forClass(BookingTarget.class);
+        verify(transactions).start(any(), target.capture(), any(), any());
+        assertThat(target.getValue().orderTotal()).isEqualByComparingTo("163.50");
     }
 }

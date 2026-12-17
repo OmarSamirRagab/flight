@@ -70,8 +70,9 @@ public class SeatMapService {
             }
         }
         long expiresAt = signer.expiresAt();
+        String scope = QuoteSigner.scope(token, searcher.agencyCurrency());
         return new SeatMapResponse(searcher.agencyCurrency(), passengerList,
-                map.segments().stream().map(segment -> segment(token, segment, seated, expiresAt)).toList(),
+                map.segments().stream().map(segment -> segment(scope, segment, seated, expiresAt)).toList(),
                 map.offerId(), map.responseId(), seatMapRules);
     }
 
@@ -94,10 +95,10 @@ public class SeatMapService {
     }
 
     /** Legacy quirk kept: the marketing carrier and flight number repeat the operating ones. */
-    private SeatMapResponse.Segment segment(String token, SeatSegment s, Map<String, SeatPassenger> passengers,
+    private SeatMapResponse.Segment segment(String scope, SeatSegment s, Map<String, SeatPassenger> passengers,
                                             long expiresAt) {
         List<SeatMapResponse.Deck> decks = s.decks().stream().map(deck -> new SeatMapResponse.Deck(deckName(deck),
-                deck.zones().stream().map(zone -> zone(token, s.segmentId(), zone, passengers, expiresAt)).toList()))
+                deck.zones().stream().map(zone -> zone(scope, s.segmentId(), zone, passengers, expiresAt)).toList()))
                 .toList();
         return new SeatMapResponse.Segment(s.segmentId(), s.origin(), s.destination(),
                 s.departure() == null ? "" : s.departure(), s.arrival() == null ? "" : s.arrival(),
@@ -117,7 +118,7 @@ public class SeatMapService {
         };
     }
 
-    private SeatMapResponse.Zone zone(String token, String segmentId, SeatZone zone,
+    private SeatMapResponse.Zone zone(String scope, String segmentId, SeatZone zone,
                                       Map<String, SeatPassenger> passengers, long expiresAt) {
         List<SeatMapResponse.Column> columns = new ArrayList<>();
         for (String label : zone.columns()) {
@@ -125,7 +126,7 @@ public class SeatMapService {
             columns.add(new SeatMapResponse.Column(columns.size(), seat ? label : "AISLE", seat ? "SEAT" : "AISLE"));
         }
         List<SeatMapResponse.Row> rows = zone.rows().stream()
-                .map(row -> row(token, segmentId, row, zone.columns(), passengers, expiresAt)).toList();
+                .map(row -> row(scope, segmentId, row, zone.columns(), passengers, expiresAt)).toList();
         // Legacy failed on a cabin name it did not know; it is shown as the supplier wrote it.
         String cabinClass = zone.cabinClass() == null ? null
                 : CABIN_CLASSES.getOrDefault(zone.cabinClass(), zone.cabinClass());
@@ -133,7 +134,7 @@ public class SeatMapService {
     }
 
     /** One cell per column; an aisle, lavatory or missing seat is an {@code Aisle} cell, as legacy. */
-    private SeatMapResponse.Row row(String token, String segmentId, SeatRow row, List<String> columns,
+    private SeatMapResponse.Row row(String scope, String segmentId, SeatRow row, List<String> columns,
                                     Map<String, SeatPassenger> passengers, long expiresAt) {
         List<SeatMapResponse.Cell> cells = new ArrayList<>();
         for (String column : columns) {
@@ -141,20 +142,20 @@ public class SeatMapService {
             cells.add(cell == null
                     ? new SeatMapResponse.Cell("Aisle", null, null, null, null, null, List.of())
                     : new SeatMapResponse.Cell("Seat", cell.cellId(), cell.code(), column, cell.availability(),
-                    cell.characteristics(), passengers.entrySet().stream().map(passenger -> offer(token, segmentId,
+                    cell.characteristics(), passengers.entrySet().stream().map(passenger -> offer(scope, segmentId,
                     cell, passenger.getKey(), passenger.getValue(), expiresAt)).toList()));
         }
         return new SeatMapResponse.Row(row.number(), cells);
     }
 
     /** A paid seat the supplier gave no price for is not offered (legacy offered it for 0). */
-    private SeatMapResponse.SeatOffer offer(String token, String segmentId, SeatCell cell, String passengerKey,
+    private SeatMapResponse.SeatOffer offer(String scope, String segmentId, SeatCell cell, String passengerKey,
                                             SeatPassenger passenger, long expiresAt) {
         Double price = cell.prices().getOrDefault(passengerKey, cell.flatPrice());
         boolean eligible = passenger.seatsBySegment().getOrDefault(segmentId, Set.of()).contains(cell.code())
                 && (price != null || !PAID.equals(cell.availability()));
         double shown = eligible && price != null ? price : 0;
-        return new SeatMapResponse.SeatOffer(passengerKey, eligible, shown, QuoteSignatures.signSeat(signer, token,
+        return new SeatMapResponse.SeatOffer(passengerKey, eligible, shown, QuoteSignatures.signSeat(signer, scope,
                 eligible, segmentId, cell.cellId(), cell.code(), shown, expiresAt), expiresAt);
     }
 }

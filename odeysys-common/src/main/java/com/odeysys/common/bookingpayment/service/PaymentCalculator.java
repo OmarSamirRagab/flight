@@ -9,7 +9,7 @@ import java.math.RoundingMode;
 /**
  * The amounts of a booking payment: port of legacy {@code BookingMapperImpl.setSurchargeAmount},
  * {@code ProcessMakePaymentHelper.calculateTransactionAmount} and {@code processFlightRequest} for a flight without
- * extras, UCCF or branch markup. Exact decimals instead of doubles, so a double's error never adds a cent to a ceiling.
+ * UCCF or branch markup. Exact decimals instead of doubles, so a double's error never adds a cent to a ceiling.
  */
 public final class PaymentCalculator {
 
@@ -20,7 +20,8 @@ public final class PaymentCalculator {
     }
 
     /**
-     * @param sellingPrice     legacy {@code odeysysPrice}, before discount and without agency / agent markup
+     * @param sellingPrice     legacy {@code odeysysPrice}, before discount and without agency / agent markup, plus the
+     *                         price of the extras
      * @param agentMarkup      the agent's on-the-fly markup; only Banque Misr in the portal charges it to the card
      * @param surchargePercent the bank charge % worked out on the server, 0 for the wallet
      */
