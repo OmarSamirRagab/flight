@@ -119,6 +119,47 @@ public class MpgsClient {
                 text(transaction, "authorizationCode"), text(resultOrder, "status"));
     }
 
+    /**
+     * An order as the gateway has it now.
+     *
+     * @param authorizationId id of its successful authorization transaction, null when there is none
+     */
+    public record OrderState(String id, String status, String currency, BigDecimal authorized, BigDecimal captured,
+                             String authorizationId, String raw) {
+    }
+
+    /** Retrieves the order; empty when the gateway did not answer with one. */
+    public Optional<OrderState> order(PaymentGatewayProperties.MpgsAccount account, String orderId) {
+        return call(account, "GET", account.orderUrl().replace("{orderId}", orderId), null).map(json -> {
+            String authorizationId = null;
+            for (JsonNode entry : json.path("transaction")) {
+                JsonNode transaction = entry.path("transaction");
+                if ("SUCCESS".equals(text(entry, "result")) && "AUTHORIZATION".equals(text(transaction, "type"))) {
+                    authorizationId = text(transaction, "id");
+                }
+            }
+            return new OrderState(text(json, "id"), text(json, "status"), text(json, "currency"),
+                    decimal(json, "totalAuthorizedAmount"), decimal(json, "totalCapturedAmount"), authorizationId,
+                    json.toString());
+        });
+    }
+
+    public record Release(boolean answered, boolean released, String orderStatus, String raw) {
+    }
+
+    /**
+     * Voids an authorization (legacy {@code getReleaseStatus}), with a fixed transaction id like the capture. The URL
+     * is the capture's: both are {@code PUT .../order/{orderId}/transaction/{transactionId}}.
+     */
+    public Release release(PaymentGatewayProperties.MpgsAccount account, String orderId, String authorizationId) {
+        Map<String, Object> body = Map.of("apiOperation", "VOID",
+                "transaction", Map.of("targetTransactionId", authorizationId));
+        String url = account.captureUrl().replace("{orderId}", orderId).replace("{transactionId}", "void-1");
+        return call(account, "PUT", url, body).map(json -> new Release(true, "SUCCESS".equals(text(json, "result")),
+                        text(json.path("order"), "status"), json.toString()))
+                .orElseGet(() -> new Release(false, false, null, null));
+    }
+
     private Optional<JsonNode> call(PaymentGatewayProperties.MpgsAccount account, String method, String url,
                                     Object body) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();

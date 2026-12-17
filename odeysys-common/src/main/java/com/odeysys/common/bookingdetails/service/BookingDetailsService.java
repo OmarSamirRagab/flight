@@ -247,7 +247,7 @@ public class BookingDetailsService {
         return repository.organizationName(organizationId).orElse(organizationId);
     }
 
-    private int lockDurationMinutes() {
+    int lockDurationMinutes() {
         try {
             return settings.getValue(LOCK_DURATION_MINUTES).map(v -> Integer.parseInt(v.trim()))
                     .orElse(DEFAULT_LOCK_DURATION_MINUTES);

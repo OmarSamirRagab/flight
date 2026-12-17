@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>E-Ticket Receipt</title>
+</head>
+
+<!-- End Of Css Code -->
+<body style="margin:0;padding:0;font-family:Arial,sans-serif;background-color:#f5f5f5;">
+
+<table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f5f5f5;padding:20px;">
+    <tr>
+        <td align="center">
+
+            <div style="max-width:800px;background-color:#ffffff;padding:40px;">
+
+                <!-- Header -->
+                <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:30px;">
+                    <tr>
+                        <td align="left">
+                            <div style="color:#0066cc;font-size:32px;font-weight:bold;">NDC EGYPT</div>
+                            <div style="font-size:14px;color:#666;margin-top:5px;">NATIONAL DISTRIBUTION CHANNEL</div>
+                        </td>
+                        <td align="right" style="font-size:14px;color:#666;">
+                            <div>todayDate</div>
+                            <div>todayTime</div>
+                        </td>
+                    </tr>
+                </table>
+
+                <h1 style="font-size:24px;margin-bottom:15px;text-align:left;">E-Ticket Receipt</h1>
+
+                <p style="color:#666;line-height:1.6;margin-bottom:30px;">
+                    Please review your Booking details and conditions carefully. If you have any queries, contact us by phone branchPhone or email <a style= color:#0066cc; href="#">branchMail</a>
+                </p>
+
+                <h2 style="font-size:18px;margin-bottom:20px;text-align:left;">Booking Information</h2>
+
+                <table width="100%" cellpadding="20" cellspacing="0" style="background-color:#e6f4ff;margin-bottom:30px;">
+                    <tr>
+                        <td>
+                            <div style="color:#0066cc;font-size:14px;margin-bottom:5px;">BranchOrUser</div>
+                            <div style="color:#333;font-size:16px;">branchName</div>
+                        </td>
+                    </tr>
+                </table>
+
+                <div style="height:1px;background-color:#ddd;margin:30px 0;"></div>
+                <!-- End Of General Info -->
+
+                <!-- sFlight Details-->
+                <h2 style="font-size:18px;margin-bottom:20px;text-align:left;">Flight Details</h2>
+                <!-- eFlight Details-->
+
+                <!-- start of leg -->
+                <table width="100%" cellpadding="25" cellspacing="0" style="border:1px solid #ddd;margin-bottom:20px;">
+                    <tr>
+                        <td>
+
+                            <table width="100%" cellpadding="10" cellspacing="0" style="margin-bottom:20px;">
+                                <tr>
+                                    <td align="center" width="30%">
+                                        <div style="color:#0066cc;font-size:12px;margin-bottom:5px;">Departure</div>
+                                        <div style="font-size:20px;font-weight:bold;">depCityName</div>
+                                        <div style="color:#666;font-size:13px;">depAirportName</div>
+                                        <div style="color:#999;font-size:12px;">depTerminalValue</div>
+                                    </td>
+
+                                    <td align="center" style="font-size:32px;color:#0066cc;" width="40%">✈</td>
+
+                                    <td align="center" width="30%">
+                                        <div style="color:#0066cc;font-size:12px;margin-bottom:5px;">Arrival</div>
+                                        <div style="font-size:20px;font-weight:bold;">arrCityName</div>
+                                        <div style="color:#666;font-size:13px;">arrAirportName</div>
+                                        <div style="color:#999;font-size:12px;">arrTerminalValue</div>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <table width="100%" cellpadding="12" cellspacing="0" style="border-collapse:collapse;">
+                                <tr style="background:#f9f9f9;">
+                                    <th align="left" style="font-size:13px;color:#666;border-top:1px solid #eee;">Airline</th>
+                                    <th align="left" style="font-size:13px;color:#666;border-top:1px solid #eee;">Flight</th>
+                                    <th align="left" style="font-size:13px;color:#666;border-top:1px solid #eee;">Departure</th>
+                                    <th align="left" style="font-size:13px;color:#666;border-top:1px solid #eee;">Arrival</th>
+                                    <th align="left" style="font-size:13px;color:#666;border-top:1px solid #eee;">Cabin Class</th>
+                                </tr>
+                                <tr>
+                                    <td>airlineValue</td>
+                                    <td>flightNum</td>
+                                    <td>departureDate<br>departureTime</td>
+                                    <td>arrivalDate<br>arrivalTime</td>
+                                    <td>cabinClassValue</td>
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+                </table>
+
+                <div style="height:1px;background-color:#ddd;margin:30px 0;"></div>
+                <!-- end of leg -->
+
+                <!-- Start of Fare Details -->
+                <!-- Start Of Fare Header -->
+                <div style="height:1px;background-color:#ddd;margin:30px 0;"></div>
+                <h2 style="font-size:18px;margin-bottom:20px;text-align:left;">Fare Details</h2>
+
+                <table width="100%" cellpadding="10" cellspacing="0" style="background:#f9f9f9;margin-top:30px;">
+                    <!-- End Of Fare Header -->
+
+                    <!-- Start Of Fare Per Passenger Type -->
+                    <tr>
+                        <td>Base Price ( FarePassengerCount )</td>
+                        <td align="right">baseFareAmt currency</td>
+                    </tr>
+
+                    <tr>
+                        <td>Taxes ( FarePassengerCount )</td>
+                        <td align="right">baseTaxAmt currency</td>
+                    </tr>
+                    <!-- End Of Fare Per Passenger Type -->
+
+                    <!-- Start Of Service Charge -->
+                    <tr>
+                        <td>Service Charges</td>
+                        <td align="right">ServiceCharges currency</td>
+                    </tr>
+                    <!-- End Of Service Charge -->
+
+                    <!-- Start Of Baggage -->
+                    <tr>
+                        <td>Baggage</td>
+                        <td align="right">SSRBaggageValue currency</td>
+                    </tr>
+                    <!-- End Of Baggage -->
+
+                    <!-- Start Of Meal -->
+                    <tr>
+                        <td>Meal</td>
+                        <td align="right">SSRMealValue currency</td>
+                    </tr>
+                    <!-- End Of Meal -->
+
+                    <!-- Start Of Seat -->
+                    <tr>
+                        <td>Seat</td>
+                        <td align="right">SSRSeatValue currency</td>
+                    </tr>
+                    <!-- End Of Seat -->
+
+                    <!-- Start Of Bundle -->
+                    <tr>
+                        <td>Bundled Service Charge</td>
+                        <td align="right">SSRBundleValue currency</td>
+                    </tr>
+                    <!-- End Of Bundle -->
+
+                    <!-- Start Of Bundled Service Charge -->
+                    <tr>
+                        <td>Bundled Service Charge</td>
+                        <td align="right">bundledServiceCharge currency</td>
+                    </tr>
+                    <!-- End Of Bundled Service Charge -->
+
+                    <!-- Start Of Total Fare -->
+                    <tr style="font-weight:bold;border-top:2px solid #ddd;">
+                        <td>Total</td>
+                        <td align="right">TotalFareAmt currency</td>
+                    </tr>
+                    <!-- End OF Total Fare-->
+
+                </table>
+
+                <div style="height:1px;background-color:#ddd;margin:30px 0;"></div>
+                <!-- End of Fare Details -->
+
+                <!-- Start Of Passengers -->
+                <h2 style="font-size:18px;margin-bottom:20px;">Passenger Details</h2>
+
+                <!--Start Of Passenger Table Header-->
+                <table width="100%" cellpadding="12" cellspacing="0" style="border-collapse:collapse;margin-top:20px;">
+                    <thead>
+                    <tr style="background:#f9f9f9;">
+                        <th>Name</th>
+                        <th>Flight</th>
+                        <th>Ticket Number</th>
+                        <th>Meal</th>
+                        <th>Seat</th>
+                        <th>Baggage</th>
+                        <th>Frequent Flyer</th>
+                    </tr>
+                    </thead>
+                    <!--End Of Passenger Table Header-->
+
+                    <tbody>
+                    <!--Start Of Passenger Table Body-->
+                    <tr>
+                        <td>Mohamed Ahmed Amen</td>
+                        <td>CAI</td>
+                        <td>***************</td>
+                        <td>Chicken</td>
+                        <td>12A</td>
+                        <td>30 KG</td>
+                        <td>***************</td>
+                    </tr>
+                    <!--End Of Passenger Table Body-->
+                    </tbody>
+                </table>
+                <!-- End Of Passengers -->
+
+                <!-- Start Of Baggage Details -->
+                <div style="height:1px;background-color:#ddd;margin:30px 0;"></div>
+
+                <h2 style="font-size:18px;margin-bottom:20px;text-align:left;">Baggage Details</h2>
+
+                <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #ddd;margin-bottom:30px;">
+                    <tr>
+                        <td style="background:#0066cc;color:#fff;padding:15px;font-size:16px;font-weight:bold;">
+                            Baggage Details
+                        </td>
+                    </tr>
+
+                    <!-- Start Of Baggage Content -->
+                    <tr>
+                        <td style="background:#f9f9f9;padding:20px;">
+
+                            <table width="100%">
+                                <tr>
+                                    <td><strong>From</strong></td>
+                                    <td align="right"><strong>To</strong></td>
+                                </tr>
+                                <tr>
+                                    <td>fromBaggage</td>
+                                    <td align="right">toBaggage</td>
+                                </tr>
+                                <tr>
+                                    <td>Cabin / Adult</td>
+                                    <td align="right">Check In / Adult</td>
+                                </tr>
+                                <tr>
+                                    <td>cabinAdult</td>
+                                    <td align="right">checkInAdult</td>
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+                    <!-- End Of Baggage Content -->
+
+                    <!-- Extra Baggage -->
+                    <tr>
+                        <td style="padding:15px;color:#999;font-size:13px;border-top:1px solid #ddd;border-bottom:1px solid #ddd;">
+                            The baggage information is only for reference. Please check with airline before check-in.
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding:20px;">
+                            <h3 style="font-size:16px;margin-bottom:10px;">Extra Baggage</h3>
+                            <p style="font-size:14px;margin-bottom:8px;">Baggage can be opted on select passenger page</p>
+                            <p style="font-size:13px;color:#666;font-style:italic;">
+                                * include Special Baggage Charges(like charges levied on sporting equipment, sking equipment, LED/LCD etc )
+                            </p>
+                        </td>
+                    </tr>
+                    <!-- End Of Extra Baggage -->
+                </table>
+
+                <!-- End Of Baggage Details -->
+
+                <!-- Start Of Terms -->
+                <div style="height:1px;background-color:#ddd;margin:30px 0;"></div>
+
+                <div>
+                    <h2 style="font-size:18px;margin-bottom:20px;">Terms And Conditions</h2>
+                    <p style="color:#666;font-size:13px;line-height:1.6;">
+                        TermsAndConditionsText
+                    </p>
+                </div>
+                <!-- End Of Terms -->
+
+            </div>
+
+        </td>
+    </tr>
+</table>
+<!-- Start Fare Rule -->
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #ddd;margin-bottom:30px;">
+    <tbody>
+    <tr style="border:1px solid rgb(204,204,204);border-bottom:none">
+        <td style="padding:4px 9px;border:1px solid rgb(204,204,204);background:#0066cc" colspan="2">
+            <span style="margin-right:7px;color:#fff;font-size:18px;line-height:28px">Fare Details</span>
+        </td>
+    </tr>
+
+    <tr style="border:1px solid rgb(204,204,204);border-top:none">
+        <td align="center" valign="top" colspan="2" style="border:1px solid #ccc">
+            <p style="text-align:left;padding:10px 10px;margin:0;font-size:13px"><a style="color:#001ea6" href=FullFareRulePath>Full Fare Rules</a></p>
+            <p style="text-align:left;padding:10px 10px;margin:0">
+                <span style="color:rgb(62,62,62);text-align:left;font-size:13px;font-weight:600"> Disclaimer :</span>
+                <span style="color:rgb(160,160,160);text-align:left;font-size:13px;padding:15px 0px"> Fare rules are subject to change as per the airline policy.</span></p>
+        </td>
+    </tr>
+
+    </tbody>
+</table>
+<!-- End Fare Rule -->
+</body>
+</html>

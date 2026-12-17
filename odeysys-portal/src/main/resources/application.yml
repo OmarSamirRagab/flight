@@ -50,12 +50,34 @@ spring:
       force: true
 
 odeysys:
+  # Flight search and the booking steps that use it (search, fare confirmation, passengers, hold, pay).
+  flight:
+    search:
+      enabled: ${ODEYSYS_FLIGHT_SEARCH_ENABLED:true}
   portal:
     # Legacy booking.ref.pref: prefix of top-up references and payment transaction ids.
     booking-ref-prefix: ${BOOKING_REF_PREFIX}
-    # GET /v2/bookingDetails2/itinerary/{orderId}: off until refunds, actions and costing are ported.
+    # GET /v2/bookingDetails2/itinerary/{orderId}: on by default; BOOKING_DETAILS_ENABLED=false removes it.
     booking-details:
-      enabled: ${BOOKING_DETAILS_ENABLED:false}
+      enabled: ${BOOKING_DETAILS_ENABLED:true}
+    # POST /v2/quotation/send-quotation-mail sends e-mail; QUOTATION_MAIL_ENABLED=false removes it.
+    quotation-mail:
+      enabled: ${QUOTATION_MAIL_ENABLED:true}
+    # POST /v2/bookingDetails2/void-request: voids tickets at the supplier and credits the wallet.
+    void-request:
+      enabled: ${VOID_REQUEST_ENABLED:true}
+    # POST /v2/bookingDetails2/quote/ticket and cancel/refund: refunds at the supplier and credits the wallet.
+    online-refund:
+      enabled: ${ONLINE_REFUND_ENABLED:true}
+    # POST /v2/booking/book-and-pay and /v2/booking/bank/confirm: they charge money and issue tickets.
+    booking-payment:
+      enabled: ${BOOKING_PAYMENT_ENABLED:true}
+    # POST /v2/bookingDetails2/fare-confirm-for-pay-after-hold and /pay-after-hold: they charge money and issue tickets.
+    pay-after-hold:
+      enabled: ${PAY_AFTER_HOLD_ENABLED:true}
+    # POST /v2/booking/search-pnr, /import-pnr-pricing and /pay-import-pnr: no supplier can import a PNR yet.
+    import-pnr:
+      enabled: ${IMPORT_PNR_ENABLED:true}
     # Public frontend URL; reset-password links point to <frontend-url>/auth/reset.
     frontend-url: ${PORTAL_FRONTEND_URL}
     # Where the e-mail templates load /static/images/* from (legacy: the portal WAR itself).
