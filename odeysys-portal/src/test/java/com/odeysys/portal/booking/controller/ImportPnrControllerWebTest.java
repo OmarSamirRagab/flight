@@ -82,9 +82,9 @@ class ImportPnrControllerWebTest {
 
     @Test
     void pricingAndPayingReadTheFrontendTokenHeaders() throws Exception {
-        when(service.withToken(any(), eq("PT"))).thenThrow(ConfirmedFlightLoader.gone());
+        when(service.pricing(any(), eq("PT"), eq(0))).thenThrow(ConfirmedFlightLoader.gone());
         when(service.withToken(any(), eq("FT"))).thenThrow(ConfirmedFlightLoader.gone());
-        mvc.perform(post("/v2/booking/import-pnr-pricing?ticketingType=1").session(session).header("token", "PT")
+        mvc.perform(post("/v2/booking/import-pnr-pricing?ticketingType=0").session(session).header("token", "PT")
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isGone());
         mvc.perform(post("/v2/booking/pay-import-pnr").session(session).header("FlightToken", "FT")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"ticketingType\":1}")).andExpect(status().isGone());

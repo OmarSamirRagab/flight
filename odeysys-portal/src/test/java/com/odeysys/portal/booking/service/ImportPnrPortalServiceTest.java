@@ -1,6 +1,7 @@
 package com.odeysys.portal.booking.service;
 
 import com.odeysys.common.error.exception.BadRequestException;
+import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.ConfirmedOfferFlags;
@@ -12,6 +13,7 @@ import com.odeysys.common.importpnr.model.ImportPnrSession;
 import com.odeysys.common.importpnr.model.ImportedPnr;
 import com.odeysys.common.importpnr.service.ImportPnrService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.FareConfirmationResponse;
 import com.odeysys.portal.booking.dto.ImportPnrResponse;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
 import com.odeysys.portal.flight.service.FlightLookupService;
@@ -119,7 +121,34 @@ class ImportPnrPortalServiceTest {
     }
 
     @Test
-    void noTokenCanBePricedOrPaid() {
+    void pricingAnswersTheSupplierFaresAndTheOfferOnlyWhenItChanged() {
+        when(imports.recheck(FlightSearchPortalService.searcher(USER), "TOK")).thenReturn(
+                new ImportPnrService.Recheck(new BigDecimal("10000"), session("10000", true)));
+        assertThat(JSON.writeValueAsString(service.pricing(USER, " TOK ", 0))).isEqualTo(
+                "{\"oldPrice\":{\"amount\":10000.00,\"currency\":\"EGP\"},\"currentPrice\":{\"amount\":10000.00,"
+                        + "\"currency\":\"EGP\"},\"fareStatus\":2,\"flightToken\":\"TOK\"}");
+
+        when(imports.recheck(any(), any())).thenReturn(
+                new ImportPnrService.Recheck(new BigDecimal("10000"), session("10500.5", true)));
+        FareConfirmationResponse up = service.pricing(USER, "TOK", null);
+        assertThat(up.fareStatus()).isZero();
+        assertThat(up.flight().offers()).hasSize(1);
+        when(imports.recheck(any(), any())).thenReturn(
+                new ImportPnrService.Recheck(new BigDecimal("10000"), session("9000", true)));
+        assertThat(service.pricing(USER, "TOK", 0).fareStatus()).isEqualTo(1);
+    }
+
+    @Test
+    void onlyAutomaticTicketing() {
+        assertThatThrownBy(() -> service.pricing(USER, "TOK", 1)).isInstanceOfSatisfying(LegacyApiException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(400));
+        assertThatThrownBy(() -> service.pricing(USER, "", 0)).isInstanceOfSatisfying(LegacyErrorModelException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(400));
+        verifyNoInteractions(imports);
+    }
+
+    @Test
+    void noTokenCanBePaid() {
         assertThatThrownBy(() -> service.withToken(USER, " "))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(400));
         assertThatThrownBy(() -> service.withToken(USER, "T"))

@@ -14,6 +14,7 @@ import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.TripType;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
+import com.odeysys.common.flight.service.ConfirmedFlightLoader;
 import com.odeysys.common.flight.service.ExchangeRateService;
 import com.odeysys.common.flight.service.FareConfirmationService;
 import com.odeysys.common.flight.service.FlightSearchService.Searcher;
@@ -99,6 +100,35 @@ public class ImportPnrService {
                 searcher.agencyCode(), route.account().supplierName(), locator, pnr.passengers().size(),
                 pnr.ticketed());
         return new Imported(token, session);
+    }
+
+    /** @param before the supplier total shown until now; @param session now stored, with the fresh price */
+    public record Recheck(BigDecimal before, ImportPnrSession session) {
+    }
+
+    /**
+     * Prices the PNR once more right before it is paid (legacy {@code importPNRPricingAfterPayClick}). The new price
+     * replaces the old one under the same token; the agent accepts it by paying.
+     */
+    public Recheck recheck(Searcher searcher, String token) {
+        ImportPnrSession session = load(searcher.agencyCode(), searcher.userId(), token);
+        FlightOffer shown = session.flight().offer();
+        checks.checkOffice(session.pnr(), shown.credentialId());
+        BigDecimal before = shown.price().total();
+        Priced priced = price(searcher, route(searcher, shown.credentialId()), session.pnr(), before);
+        ImportPnrSession after = new ImportPnrSession(session.pnr(), session.flight().withOffer(priced.offer()),
+                priced.state(), true);
+        if (!sessions.replace(token, after)) {
+            throw ConfirmedFlightLoader.gone();
+        }
+        log.info("[ImportPnrService][recheck] agency={} pnr={} before={} now={}", searcher.agencyCode(),
+                session.pnr().supplierPnr(), before, priced.offer().price().total());
+        return new Recheck(before, after);
+    }
+
+    /** The PNR the agent imported under this token; 410 when it expired, was paid or is someone else's. */
+    public ImportPnrSession load(String agencyCode, int userId, String token) {
+        return sessions.find(token, agencyCode, userId).orElseThrow(ConfirmedFlightLoader::gone);
     }
 
     private Route route(Searcher searcher, int credentialId) {

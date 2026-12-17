@@ -1,6 +1,7 @@
 package com.odeysys.portal.booking.controller;
 
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.FareConfirmationResponse;
 import com.odeysys.portal.booking.dto.ImportPnrResponse;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
 import com.odeysys.portal.booking.service.ImportPnrPortalService;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -33,9 +35,10 @@ public class ImportPnrController {
     }
 
     @PostMapping("/import-pnr-pricing")
-    public Void pricing(@AuthenticationPrincipal PortalSessionUser user,
-                        @RequestHeader(value = "token", required = false) String token) {
-        return service.withToken(user, token);
+    public FareConfirmationResponse pricing(@AuthenticationPrincipal PortalSessionUser user,
+                                            @RequestHeader(value = "token", required = false) String token,
+                                            @RequestParam(required = false) Integer ticketingType) {
+        return service.pricing(user, token, ticketingType);
     }
 
     @PostMapping("/pay-import-pnr")

@@ -1,14 +1,18 @@
 package com.odeysys.portal.booking.service;
 
 import com.odeysys.common.error.exception.BadRequestException;
+import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.model.TripType;
 import com.odeysys.common.flight.service.ConfirmedFlightLoader;
 import com.odeysys.common.importpnr.model.ImportPnrSession;
 import com.odeysys.common.importpnr.model.ImportedPnr;
 import com.odeysys.common.importpnr.service.ImportPnrService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.FareConfirmationResponse;
 import com.odeysys.portal.booking.dto.ImportPnrResponse;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
+import com.odeysys.portal.flight.dto.Money;
 import com.odeysys.portal.flight.dto.OffersResponse;
 import com.odeysys.portal.flight.service.FlightSearchPortalService;
 import com.odeysys.portal.flight.service.SearchResponseMapper;
@@ -33,6 +37,9 @@ public class ImportPnrPortalService {
     static final String MSG_NOT_AUTHORIZED = "Not authorized";
     static final String MSG_PNR_REQUIRED = "PNR IS REQUIRED !";
     static final String MSG_PCC_REQUIRED = "PCC IS REQUIRED !";
+    static final String MSG_TICKETING_TYPE = "Only automatic ticketing is available for an imported PNR.";
+    /** Legacy {@code ImportTicketingType.AUTO}. */
+    private static final int AUTO = 0;
     /** Legacy {@code TitleDto}; any other title failed the whole import. */
     private static final Set<String> TITLES = Set.of("MR", "MRS", "MS", "MISS", "MSTR", "INFANT");
 
@@ -55,13 +62,48 @@ public class ImportPnrPortalService {
                 imported.token(), session.pnr().ticketed());
     }
 
-    /** Pricing and paying are not ported yet. */
+    /**
+     * The supplier's fare before and now, without the agency's charges, as legacy; the repriced offer only when the fare
+     * changed.
+     */
+    public FareConfirmationResponse pricing(PortalSessionUser user, String token, Integer ticketingType) {
+        allowed(user);
+        String checked = token(token);
+        automatic(ticketingType);
+        ImportPnrService.Recheck recheck = imports.recheck(FlightSearchPortalService.searcher(user), checked);
+        BigDecimal now = recheck.session().flight().offer().price().total();
+        int change = now.compareTo(recheck.before());
+        return new FareConfirmationResponse(money(user, recheck.before()), money(user, now),
+                change > 0 ? FareConfirmationPortalService.FARE_UP : change < 0
+                        ? FareConfirmationPortalService.FARE_DOWN : FareConfirmationPortalService.FARE_EQUAL,
+                change == 0 ? null : offers(user, recheck.session()), null, checked);
+    }
+
+    /** Paying is not ported yet. */
     public Void withToken(PortalSessionUser user, String token) {
         allowed(user);
+        token(token);
+        throw ConfirmedFlightLoader.gone();
+    }
+
+    private static String token(String token) {
         if (token == null || token.isBlank()) {
             throw new LegacyErrorModelException(400, PassengerDetailsPortalService.MSG_INVALID_PARAMS);
         }
-        throw ConfirmedFlightLoader.gone();
+        return token.trim();
+    }
+
+    /** The portal only imports for automatic ticketing; ticketing with the fare stored on the PNR is not ported. */
+    private static void automatic(Integer ticketingType) {
+        if (ticketingType != null && ticketingType != AUTO) {
+            throw LegacyApiException.badRequest(MSG_TICKETING_TYPE);
+        }
+    }
+
+    /** Legacy {@code createMoneyDto}: up to a whole unit when the agency rounds up, else half up to its decimals. */
+    private static Money money(PortalSessionUser user, BigDecimal amount) {
+        return FareConfirmationPortalService.price(amount.doubleValue(), user.getAgencyCurrency(),
+                TripType.ROUND_TRIP, user.getRoundUpStatus(), user.getActualDecimalCount());
     }
 
     private OffersResponse offers(PortalSessionUser user, ImportPnrSession session) {

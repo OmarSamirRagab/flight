@@ -6,6 +6,7 @@ import com.odeysys.common.connector.ImportPnrConnector.PriceRequest;
 import com.odeysys.common.connector.ImportPnrConnector.Pricing;
 import com.odeysys.common.connector.ImportPnrConnector.Retrieval;
 import com.odeysys.common.error.legacy.LegacyApiException;
+import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.SupplierAccount;
@@ -222,6 +223,40 @@ class ImportPnrServiceTest {
         refused(this::search, "Not able to price due to conversion rate not found From (USD) To (EGP) for credential "
                 + "- PCC42");
         verifyNoInteractions(sessions);
+    }
+
+    @Test
+    void theRecheckReplacesThePriceUnderTheSameToken() {
+        ImportPnrSession stored = search().session();
+        when(sessions.find("TOK", "AGN1", 7)).thenReturn(Optional.of(stored));
+        when(sessions.replace(eq("TOK"), any())).thenReturn(true);
+        price("11000");
+
+        ImportPnrService.Recheck recheck = service.recheck(SEARCHER, "TOK");
+
+        assertThat(recheck.before()).isEqualByComparingTo("10000");
+        assertThat(recheck.session().flight().offer().price().total()).isEqualByComparingTo("11000");
+        assertThat(recheck.session().rechecked()).isTrue();
+        assertThat(recheck.session().pnr()).isEqualTo(stored.pnr());
+        verify(sessions).replace("TOK", recheck.session());
+        // The fare shown before tells the connector which fare to look for.
+        verify(connector).price(GALILEO, stored.pnr(), new PriceRequest("EGP", new BigDecimal("50"),
+                new BigDecimal("10000")));
+    }
+
+    @Test
+    void theRecheckRefusesAnUnknownTokenAnOfficeNoLongerAllowedAndAnExpiredOne() {
+        ImportPnrSession stored = search().session();
+        assertGone(() -> service.recheck(SEARCHER, "TOK"));
+        when(sessions.find("TOK", "AGN1", 7)).thenReturn(Optional.of(stored));
+        assertGone(() -> service.recheck(SEARCHER, "TOK"));
+        when(settings.isActionEnabled("ENABLE_HOLD_PCC_VALIDATION")).thenReturn(true);
+        refused(() -> service.recheck(SEARCHER, "TOK"), ImportPnrChecks.MSG_HOLD_PCC);
+    }
+
+    private static void assertGone(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(LegacyErrorModelException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(410));
     }
 
     @Test
