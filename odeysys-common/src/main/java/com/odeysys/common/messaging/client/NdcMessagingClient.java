@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -82,8 +83,23 @@ public class NdcMessagingClient {
             @JsonProperty("ccs") List<String> ccs) {
 
         public static MailRequest html(String subject, String body, List<String> recipients, List<String> ccs) {
-            return new MailRequest(subject, body, true, true, List.of(), recipients, ccs);
+            return html(subject, body, recipients, ccs, List.of());
         }
+
+        public static MailRequest html(String subject, String body, List<String> recipients, List<String> ccs,
+                                       List<Attachment> attachments) {
+            return new MailRequest(subject, body, true, true, attachments.stream().<Object>map(file ->
+                    new AttachmentFile(Base64.getEncoder().encodeToString(file.content()), file.name())).toList(),
+                    recipients, ccs);
+        }
+    }
+
+    /** A file sent with a mail. */
+    public record Attachment(String name, byte[] content) {
+    }
+
+    /** Legacy {@code NDCMessagingRequestRecipients.AttachmentFile}; the service spells it this way. */
+    record AttachmentFile(String attachmentBase64, String attachmentNameWithExstention) {
     }
 
     /** Outcome of a send: {@code errorMessage} is null on success. */

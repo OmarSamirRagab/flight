@@ -140,6 +140,18 @@ public class BookingConfirmationRepository {
                 .optional();
     }
 
+    /** Phone and e-mail of the organization's first contact, "" when missing. */
+    public record Contact(String phone, String email) {}
+
+    public Optional<Contact> contact(String organizationId) {
+        return jdbc.sql("""
+                        SELECT COALESCE(PHONE, ''), COALESCE(EMAIL, '') FROM TT_ORG_CONTACTS WHERE ORGANIZATION_ID = ?
+                        ORDER BY SEQUENCE LIMIT 1""")
+                .param(organizationId)
+                .query((rs, i) -> new Contact(rs.getString(1), rs.getString(2)))
+                .optional();
+    }
+
     /** Legacy {@code FETCH_PROFILE_IMAGE}: path of the organization's logo. */
     public Optional<String> logoPath(String organizationId) {
         return jdbc.sql("""
