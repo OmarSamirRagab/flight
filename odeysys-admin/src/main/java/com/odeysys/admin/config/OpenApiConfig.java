@@ -21,6 +21,9 @@ public class OpenApiConfig {
 
     static final String SESSION_SCHEME = "session";
 
+    private static final String[] COMPANY_PATHS = {"/Admin2/department/**", "/Admin2/role/**", "/Admin2/Staff/**",
+            "/Admin2/lookup/**", "/Admin2/operatingCountry/**", "/Master2/Branch/**"};
+
     @Bean
     OpenAPI adminOpenApi() {
         return new OpenAPI()
@@ -43,13 +46,13 @@ public class OpenApiConfig {
     @Bean
     GroupedOpenApi authApi() {
         return GroupedOpenApi.builder().group("1-auth").pathsToMatch("/Admin2/**", "/settings/password")
-                .pathsToExclude("/Admin2/department/**", "/Admin2/role/**", "/Admin2/Staff/**").build();
+                .pathsToExclude(COMPANY_PATHS).build();
     }
 
     @Bean
     GroupedOpenApi companyApi() {
         return GroupedOpenApi.builder().group("2-company")
-                .pathsToMatch("/Admin2/department/**", "/Admin2/role/**", "/Admin2/Staff/**").build();
+                .pathsToMatch(COMPANY_PATHS).build();
     }
 
     @Bean

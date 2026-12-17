@@ -155,6 +155,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Departments (`/Admin2/department`) | `GET searchDepartmentResult`, `GET {id}`, `GET getQueueList`, `GET check-duplicate`, `POST`, `PUT {id}`, `PATCH approveOrReject/{id}`, `PATCH activateOrDeactivate/{id}`, `DELETE deleteDepartment/{id}` (soft delete) |
 | Roles (`/Admin2/role`) | `GET search`, `GET {id}`, `GET checkNameIsExist`, `POST add`, `POST copy`, `PUT update/{id}`, `PATCH approvalStatus/{id}`, `PATCH updateStatus/{id}` |
 | Staff (`/Admin2/Staff`) | `POST search`, `GET {id}`, `GET isUserNameExist`, `GET isEmailExist`, `POST`, `PUT {id}`, `PUT approve-reject/{id}`, `PUT enable-disable/{id}` |
+| Drop-downs of the staff pages | `GET /Admin2/lookup/userTypeList`, `GET /Admin2/lookup/userRoles`, `GET /Admin2/operatingCountry`, `GET /Master2/Branch/lookup/branches`, `POST /Master2/Branch/operatingCountry` |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
@@ -181,14 +182,14 @@ screens), in one transaction (legacy used several, and answered 201 or 204 when 
 role is 404 (legacy 500); `approvalStatus/{id}` takes only 1 and 2 (legacy rejected on 0) and `updateStatus/{id}` only 0
 and 1; a copy keeps the rights on screens without a menu key (legacy failed on them).
 Staff: a user can open and change only the staff their own search lists (legacy: any id); the user type must be 4, 6, 7
-or 8 (legacy took 1, super admin), mid-office staff can create only mid-office staff, and staff users cannot change a
-type; a taken login name is 409 (legacy a general 400); `approve-reject` and `enable-disable` answer 404 for an unknown
+or 8 (legacy took 1, super admin), a new user always gets a type that `userTypeList` offers the creator, and staff users
+cannot change a type; a taken login name is 409 (legacy a general 400); `approve-reject` and `enable-disable` answer 404 for an unknown
 staff member and report failures (legacy always 204), and `enable-disable` takes only 0 and 1 and leaves the departments
 alone; an approval also stores who gave it. The change, its `NDC_AUDIT_LOG` row and the password history are one
 transaction; `CHANGES` holds the fields of `GET {id}`, not the legacy entity dump. The credentials e-mail links to
 `ADMIN_FRONTEND_URL`, and its copy in `TT_TS_EMAIL_NOTIFICATION` has the password masked.
-As in legacy, any logged-in admin
-user may call these endpoints: the screen rights are enforced by the frontend only.
+Drop-downs: `POST /Master2/Branch/operatingCountry` answers an empty list for no countries (legacy 500) and sorts by name.
+As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
 packages need beans only the portal provides. Add a package there when an admin feature needs it.

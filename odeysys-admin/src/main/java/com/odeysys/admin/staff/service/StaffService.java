@@ -29,8 +29,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Admin users, with the rules of legacy {@code StaffApplicationServiceImpl} and {@code StaffService}. E-mails are sent
@@ -59,13 +59,6 @@ public class StaffService {
     private static final int APPROVED = 1;
     private static final int REJECTED = 2;
     private static final String NO_PHONE = "-";
-
-    /** The user types of the staff form, with the role a user gets when none is chosen. */
-    private static final Map<Integer, String> DEFAULT_ROLES = Map.of(
-            UserType.STAFF_USER, "",
-            UserType.BRANCH_ADMIN, "BranchAdminRole",
-            UserType.MIDOFFICE_ADMIN, "MidofficeAdminRole",
-            UserType.MIDOFFICE_STAFF, "MidofficeStaffRole");
 
     private final StaffRepository staff;
     private final PasswordEncoder passwordEncoder;
@@ -125,11 +118,8 @@ public class StaffService {
     /** The new user waits for approval, and gets the login name and a generated password by e-mail. */
     public void create(AdminSessionUser user, StaffRequest request) {
         requireKnownType(request.userType());
-        int userType = switch (user.getUserType()) {
-            case UserType.BRANCH_ADMIN, UserType.STAFF_USER -> UserType.STAFF_USER;
-            case UserType.MIDOFFICE_ADMIN, UserType.MIDOFFICE_STAFF -> UserType.MIDOFFICE_STAFF;
-            default -> request.userType();
-        };
+        List<Integer> grantable = UserType.grantableBy(user.getUserType());
+        int userType = grantable.contains(request.userType()) ? request.userType() : grantable.getFirst();
         StaffData data = check(request, userType);
         requireUserNameWithoutAt(data.userName());
         requireFreeUserName(data.userName(), NOBODY);
@@ -239,7 +229,7 @@ public class StaffService {
     }
 
     private static void requireKnownType(int userType) {
-        if (!DEFAULT_ROLES.containsKey(userType)) {
+        if (!UserType.STAFF_TYPES.contains(userType)) {
             throw new BadRequestException(INVALID_USER_TYPE);
         }
     }
@@ -248,7 +238,7 @@ public class StaffService {
         List<Integer> roleIds = requested == null ? List.of()
                 : requested.stream().filter(Objects::nonNull).distinct().toList();
         return roleIds.isEmpty()
-                ? List.of(staff.findUsableRoleId(DEFAULT_ROLES.get(userType))
+                ? List.of(Optional.ofNullable(UserType.FIXED_ROLES.get(userType)).flatMap(staff::findUsableRoleId)
                         .orElseThrow(() -> new BadRequestException(ROLES_REQUIRED)))
                 : roleIds;
     }

@@ -1,5 +1,6 @@
 package com.odeysys.admin.role.repository;
 
+import com.odeysys.admin.common.dto.IdName;
 import com.odeysys.admin.common.repository.LikePattern;
 import com.odeysys.admin.role.dto.RolePermission;
 import com.odeysys.admin.role.dto.RoleRow;
@@ -77,6 +78,15 @@ public class RoleRepository {
             params.add(filter.status());
         }
         return where.toString();
+    }
+
+    /** Active and approved roles by name. */
+    public List<IdName> findUsable() {
+        return jdbc.sql("""
+                        SELECT ROLE_ID, ROLE_NAME FROM TT_TS_ROLE WHERE STATUS = 1 AND APPROVAL_STATUS = 1
+                        ORDER BY ROLE_NAME, ROLE_ID""")
+                .query((rs, i) -> new IdName(rs.getInt(1), rs.getString(2)))
+                .list();
     }
 
     public boolean exists(int id) {

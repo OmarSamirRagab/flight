@@ -221,6 +221,8 @@ class StaffSqlTest {
         assertThat(row("TT_USER", midofficeStaff)).containsEntry("USER_TYPE", 8);
         assertThat(ids("ROLE_ID", "TT_TS_USER_ROLES", midofficeStaff)).containsExactly(34);
         assertThat(row("TT_TS_USER_STAFF", midofficeStaff)).containsEntry("APPROVAL_USER_ID", 3);
+        assertThat(row("TT_USER", create(user(5, 8), request(4, "d", List.of(CAIRO), List.of(31), null, null))))
+                .as("what the form offers mid-office staff").containsEntry("USER_TYPE", 4);
         int admin = create(superAdmin, request(6, "c", List.of(CAIRO), null, null, null));
         assertThat(row("TT_USER", admin)).containsEntry("USER_TYPE", 6);
         assertThat(ids("ROLE_ID", "TT_TS_USER_ROLES", admin)).containsExactly(33);
