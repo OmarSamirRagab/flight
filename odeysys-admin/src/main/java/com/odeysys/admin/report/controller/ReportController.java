@@ -1,12 +1,15 @@
 package com.odeysys.admin.report.controller;
 
 import com.odeysys.admin.auth.model.AdminSessionUser;
+import com.odeysys.admin.report.dto.BookingReportRequest;
+import com.odeysys.admin.report.dto.BookingReportRow;
 import com.odeysys.admin.report.dto.SalesPage;
 import com.odeysys.admin.report.dto.SalesRequest;
 import com.odeysys.admin.report.dto.StatementPage;
 import com.odeysys.admin.report.dto.StatementRequest;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.service.BookingReportService;
 import com.odeysys.admin.report.service.SalesService;
 import com.odeysys.admin.report.service.StatementService;
 import com.odeysys.admin.report.service.TotalDueService;
@@ -30,6 +33,7 @@ public class ReportController {
     private final TotalDueService totalDue;
     private final StatementService statement;
     private final SalesService sales;
+    private final BookingReportService bookings;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -72,5 +76,20 @@ public class ReportController {
     public void salesExcel(@AuthenticationPrincipal AdminSessionUser user, @RequestBody @Valid SalesRequest request,
                            HttpServletResponse response) {
         sales.excel(user, request).writeTo(response, "Sales_Report.xls");
+    }
+
+    @PostMapping("/bookReport")
+    public PaginatedResponse<BookingReportRow> bookings(@AuthenticationPrincipal AdminSessionUser user,
+                                                       @RequestBody @Valid BookingReportRequest request,
+                                                       @RequestParam(required = false) Integer page,
+                                                       @RequestParam(required = false) Integer size) {
+        return bookings.search(user, request, page, size);
+    }
+
+    /** An .xls workbook sent with legacy's zip content type and name. */
+    @PostMapping("/downloadBookingReport")
+    public void bookingsExcel(@AuthenticationPrincipal AdminSessionUser user, @RequestBody @Valid BookingReportRequest request,
+                              HttpServletResponse response) {
+        bookings.excel(user, request).writeAs(response, "application/zip", "attachment; filename=Booking_Report.zip");
     }
 }

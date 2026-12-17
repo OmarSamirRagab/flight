@@ -3,6 +3,8 @@ package com.odeysys.admin.report;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.report.controller.ReportController;
+import com.odeysys.admin.report.dto.BookingReportRequest;
+import com.odeysys.admin.report.dto.BookingReportRow;
 import com.odeysys.admin.report.dto.SalesPage;
 import com.odeysys.admin.report.dto.SalesRequest;
 import com.odeysys.admin.report.dto.SalesRow;
@@ -11,6 +13,7 @@ import com.odeysys.admin.report.dto.StatementRequest;
 import com.odeysys.admin.report.dto.StatementRow;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.service.BookingReportService;
 import com.odeysys.admin.report.service.ReportScopeService;
 import com.odeysys.admin.report.service.SalesService;
 import com.odeysys.admin.report.service.StatementService;
@@ -77,6 +80,9 @@ class ReportWebTest {
     private SalesService sales;
 
     @MockitoBean
+    private BookingReportService bookings;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -97,7 +103,7 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
-                "/download-excel-sales-report")) {
+                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport")) {
             mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         }
     }
@@ -187,5 +193,32 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/download-excel-sales-report"), body).session(session))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"Sales_Report.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsTheBookings() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = """
+                {"branchIds": [10], "agencyIds": [-11], "fromBookingDate": "2026-01-01", "toBookingDate": "2026-01-31",
+                 "email": "", "clientName": "", "phoneNumber": "", "startTripDate": "", "endTripDate": "", "invoiceNo": "",
+                 "bookingRef": "", "airlinePNR": "", "ticketNumber": "", "ticketStatusId": ""}""";
+        BookingReportRequest request = new BookingReportRequest(List.of(10), List.of(-11), "2026-01-01", "2026-01-31", "", "",
+                "", "", "", "", "", "", "", "");
+        when(bookings.search(any(), eq(request), eq(1), eq(10))).thenReturn(new PaginatedResponse<>(List.of(
+                new BookingReportRow("Cairo", "Nile", "FB1", "INV1", "Adam Doe", "2026-01-10 10:00:00.0", null, 2, "Sara",
+                        "Booked", 0, 1, "ORD1")), 1));
+        mvc.perform(json(post(PATH + "/bookReport?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"branchName\":\"Cairo\",\"agencyName\":\"Nile\","
+                        + "\"bookingRefNo\":\"FB1\",\"invoiceNo\":\"INV1\",\"clientName\":\"Adam Doe\","
+                        + "\"bookingDate\":\"2026-01-10 10:00:00.0\",\"startDate\":null,\"noOfPax\":2,\"agentName\":\"Sara\","
+                        + "\"status\":\"Booked\",\"productType\":0,\"clientType\":1,\"orderId\":\"ORD1\"}],\"total\":1}"));
+        mvc.perform(json(post(PATH + "/bookReport"), body.replace("\"2026-01-01\"", "\"01/01/2026\"")).session(session))
+                .andExpect(status().isBadRequest());
+        when(bookings.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/downloadBookingReport?"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/zip"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=Booking_Report.zip"));
     }
 }

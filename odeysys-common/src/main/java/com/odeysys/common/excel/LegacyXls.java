@@ -102,8 +102,13 @@ public final class LegacyXls {
 
     /** Writes the workbook as an attachment with the legacy content type and file name. */
     public void writeTo(HttpServletResponse response, String fileName) {
-        response.setContentType("application/vnd.ms-excel");
-        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        writeAs(response, "application/vnd.ms-excel", "attachment; filename=\"" + fileName + "\"");
+    }
+
+    /** Writes the workbook with a content type and disposition of the caller's choosing, for legacy's odd ones. */
+    public void writeAs(HttpServletResponse response, String contentType, String contentDisposition) {
+        response.setContentType(contentType);
+        response.setHeader("Content-Disposition", contentDisposition);
         try (OutputStream out = response.getOutputStream(); workbook) {
             workbook.write(out);
         } catch (IOException e) {
