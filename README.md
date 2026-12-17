@@ -162,7 +162,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
-| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment`, `POST financeReport`, `POST downloadFinanceReport` (.csv in a zip), `POST agency-wallet`, `POST download-agency-wallet-report-excel` ( each spreadsheet holds every row) |
+| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment`, `POST financeReport`, `POST downloadFinanceReport` (.csv in a zip), `POST agency-wallet`, `POST download-agency-wallet-report-excel`, `GET wallet-history-report`, `GET wallet-history-report/download`, `GET /` ( each spreadsheet holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -319,6 +319,12 @@ like the other reports (legacy read no user); newest first (legacy had no order)
 on search, the whole view in the spreadsheet); no rows without a size is an empty list (legacy 500); a missing PCC is
 null (legacy 500); a day that does not exist is 400. As legacy, without both a page and a size above 0 every import is
 listed, and the sheet holds text cells only.
+Wallet history: calls legacy's procedure `Agency_Wallet_History_Report` as legacy did (it only writes a temporary
+table) for the group's organization; same lines (start balance, transactions, end balance), `creationTime` in epoch
+milliseconds and an empty page as `{"payload":null,"total":0}`, as legacy. Differences: the group is checked like the
+other reports (an agency under its branch; legacy did not check it); a day that is not yyyy-MM-dd is 400 and a database
+error is 500 (legacy hid both behind an empty page); page 0 or less is the first page. `GET /Admin2/reports/` answers
+200 with no body, as legacy, without filling the session values legacy set (no API reads them).
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

@@ -22,6 +22,7 @@ import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TransferPnrRequest;
 import com.odeysys.admin.report.dto.TransferPnrRow;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.dto.WalletHistoryRow;
 import com.odeysys.admin.report.service.AgencyCategoryService;
 import com.odeysys.admin.report.service.AgencyWalletService;
 import com.odeysys.admin.report.service.BookingReportService;
@@ -34,6 +35,7 @@ import com.odeysys.admin.report.service.StatementService;
 import com.odeysys.admin.report.service.SyncPnrService;
 import com.odeysys.admin.report.service.TotalDueService;
 import com.odeysys.admin.report.service.TransferPnrService;
+import com.odeysys.admin.report.service.WalletHistoryService;
 import com.odeysys.common.web.PaginatedResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -66,6 +68,7 @@ public class ReportController {
     private final AgencyCategoryService categories;
     private final FinanceReportService finance;
     private final AgencyWalletService wallets;
+    private final WalletHistoryService walletHistory;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -239,5 +242,29 @@ public class ReportController {
     public void downloadAgencyWallets(@AuthenticationPrincipal AdminSessionUser user,
                                       @RequestBody @Valid AgencyWalletRequest request, HttpServletResponse response) {
         wallets.excel(user, request).writeTo(response, "Wallet_Report.xls");
+    }
+
+    /** The reports page calls it on opening; legacy only filled session values no API reads. */
+    @GetMapping({"", "/"})
+    public void reports() {
+        // nothing to prepare
+    }
+
+    @GetMapping("/wallet-history-report")
+    public PaginatedResponse<WalletHistoryRow> walletHistory(@AuthenticationPrincipal AdminSessionUser user,
+                                                             @RequestParam("group-id") int groupId,
+                                                             @RequestParam("invoice-from-date") String fromDate,
+                                                             @RequestParam("invoice-to-date") String toDate,
+                                                             @RequestParam(required = false) Integer page,
+                                                             @RequestParam(required = false) Integer size) {
+        return walletHistory.search(user, groupId, fromDate, toDate, page, size);
+    }
+
+    @GetMapping("/wallet-history-report/download")
+    public void downloadWalletHistory(@AuthenticationPrincipal AdminSessionUser user,
+                                      @RequestParam("group-id") int groupId,
+                                      @RequestParam("invoice-from-date") String fromDate,
+                                      @RequestParam("invoice-to-date") String toDate, HttpServletResponse response) {
+        walletHistory.excel(user, groupId, fromDate, toDate).writeTo(response, "walletHistory.xls");
     }
 }

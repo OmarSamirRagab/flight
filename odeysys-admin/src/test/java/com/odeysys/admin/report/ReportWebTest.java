@@ -8,6 +8,8 @@ import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.AgencyWalletRow;
 import com.odeysys.admin.report.dto.FinanceReportRow;
 import com.odeysys.admin.report.dto.PnrHistoryRow;
+import com.odeysys.admin.report.dto.WalletHistoryRow;
+import com.odeysys.admin.report.service.WalletHistoryService;
 import com.odeysys.admin.report.service.PnrHistoryService;
 import com.odeysys.admin.report.service.AgencyWalletService;
 import com.odeysys.admin.report.service.FinanceReportService;
@@ -133,6 +135,9 @@ class ReportWebTest {
     private PnrHistoryService pnrHistory;
 
     @MockitoBean
+    private WalletHistoryService walletHistory;
+
+    @MockitoBean
     private AgencyCategoryService categories;
 
     @MockitoBean
@@ -167,6 +172,9 @@ class ReportWebTest {
                 .andExpect(status().isTemporaryRedirect());
         mvc.perform(get(PATH + "/agency-assigment?agencyCode=AGN11")).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post("/Admin2/pnrHistoryReport"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
+        mvc.perform(get(PATH + "/")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(get(PATH + "/wallet-history-report?group-id=11&invoice-from-date=2026-01-01&invoice-to-date=2026-01-31"))
+                .andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post("/Admin2/downloadPnrHistoryReportTest"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
     }
 
@@ -481,5 +489,39 @@ class ReportWebTest {
         mvc.perform(json(post("/Admin2/downloadPnrHistoryReportTest"), body).session(session))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"download.xls\""));
+    }
+
+    @Test
+    void answersTheReportsPage() throws Exception {
+        MockHttpSession session = loggedIn();
+        mvc.perform(get(PATH + "/").session(session)).andExpect(status().isOk()).andExpect(content().string(""));
+        mvc.perform(get(PATH).session(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    void searchesAndDownloadsTheWalletHistory() throws Exception {
+        MockHttpSession session = loggedIn();
+        String query = "?group-id=11&invoice-from-date=2026-01-01&invoice-to-date=2026-01-31";
+        when(walletHistory.search(any(), eq(11), eq("2026-01-01"), eq("2026-01-31"), eq(1), eq(10)))
+                .thenReturn(new PaginatedResponse<>(List.of(
+                        new WalletHistoryRow(1, null, "AGN11", null, null, "Start Balance", 0.0, 250.0, null),
+                        new WalletHistoryRow(2, 1765880553000L, "AGN11", "ORD1", "T1", "F_Flight", 150.5, 0.0, "EGP")), 3));
+        mvc.perform(get(PATH + "/wallet-history-report" + query + "&page=1&size=10").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"id\":1,\"creationTime\":null,\"organizationId\":\"AGN11\","
+                        + "\"orderId\":null,\"transactionId\":null,\"type\":\"Start Balance\",\"creditAmount\":0.0,"
+                        + "\"debitAmount\":250.0,\"currency\":null},{\"id\":2,\"creationTime\":1765880553000,"
+                        + "\"organizationId\":\"AGN11\",\"orderId\":\"ORD1\",\"transactionId\":\"T1\",\"type\":\"F_Flight\","
+                        + "\"creditAmount\":150.5,\"debitAmount\":0.0,\"currency\":\"EGP\"}],\"total\":3}"));
+        when(walletHistory.search(any(), eq(11), eq("2026-01-01"), eq("2026-01-31"), eq(9), eq(10)))
+                .thenReturn(new PaginatedResponse<>(null, 0));
+        mvc.perform(get(PATH + "/wallet-history-report" + query + "&page=9&size=10").session(session))
+                .andExpect(status().isOk()).andExpect(content().string("{\"payload\":null,\"total\":0}"));
+        mvc.perform(get(PATH + "/wallet-history-report?invoice-from-date=2026-01-01&invoice-to-date=2026-01-31")
+                .session(session)).andExpect(status().isBadRequest());
+        when(walletHistory.excel(any(), eq(11), eq("2026-01-01"), eq("2026-01-31"))).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(get(PATH + "/wallet-history-report/download" + query).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"walletHistory.xls\""));
     }
 }
