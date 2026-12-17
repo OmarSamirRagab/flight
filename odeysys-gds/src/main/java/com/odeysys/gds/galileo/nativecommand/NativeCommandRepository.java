@@ -1,5 +1,6 @@
-package com.odeysys.common.nativecommand;
+package com.odeysys.gds.galileo.nativecommand;
 
+import com.odeysys.common.connector.NativeCommandConnector.CredentialOption;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -12,9 +13,6 @@ import java.util.List;
 public class NativeCommandRepository {
 
     private final JdbcClient jdbc;
-
-    /** Legacy {@code IdNameDto}. */
-    public record CredentialOption(Integer id, String name) {}
 
     /** Legacy {@code GET_SUPPLIER_CRED_BY_ORG_AND_SUPPLIER_PORTAL}: the console credentials of an agency. */
     public List<CredentialOption> credentials(String organizationId) {

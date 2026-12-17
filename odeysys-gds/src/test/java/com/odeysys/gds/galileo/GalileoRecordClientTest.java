@@ -1,8 +1,8 @@
-package com.odeysys.common.bookingdetails.client;
+package com.odeysys.gds.galileo;
 
+import com.odeysys.common.bookingdetails.client.SupplierAnswer;
 import com.odeysys.common.bookingdetails.dto.TimeLimitResponse;
 import com.odeysys.common.flight.model.SupplierAccount;
-import com.odeysys.common.galileo.GalileoSoap;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -110,6 +110,14 @@ class GalileoRecordClientTest {
     void anIncompleteCredentialCallsNothing() {
         assertThat(client.release(account(Map.of("PCC", "X")), "UR1")).isInstanceOf(SupplierAnswer.Refused.class);
         assertThat(client.timeLimit(account(Map.of("PCC", "X")), "P")).isEmpty();
+        verifyNoInteractions(soap);
+    }
+
+    @Test
+    void servesGalileoOnlyAndNeedsTheRecordLocator() {
+        assertThat(client.supports("GALILEO")).isTrue();
+        assertThat(client.supports("NDCGal")).isFalse();
+        assertThat(client.release(account, "SP1", " ")).isEqualTo(new SupplierAnswer.Refused(null));
         verifyNoInteractions(soap);
     }
 

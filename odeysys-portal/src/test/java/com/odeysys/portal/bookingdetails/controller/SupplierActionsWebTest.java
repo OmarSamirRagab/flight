@@ -4,10 +4,10 @@ import com.odeysys.common.bookingdetails.dto.ActionResponse;
 import com.odeysys.common.bookingdetails.dto.TimeLimitResponse;
 import com.odeysys.common.bookingdetails.service.SupplierRecordService;
 import com.odeysys.common.config.CommonInfrastructureConfig;
+import com.odeysys.common.connector.NativeCommandConnector;
+import com.odeysys.common.connector.NativeCommandConnector.CredentialOption;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
 import com.odeysys.common.error.exception.ConflictException;
-import com.odeysys.common.nativecommand.NativeCommandRepository.CredentialOption;
-import com.odeysys.common.nativecommand.NativeCommandService;
 import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
@@ -60,7 +60,7 @@ class SupplierActionsWebTest {
     private SupplierRecordService records;
 
     @MockitoBean
-    private NativeCommandService console;
+    private NativeCommandConnector console;
 
     @MockitoBean
     private UserRepository userRepository;
@@ -108,7 +108,7 @@ class SupplierActionsWebTest {
     @Test
     void commandConsole() throws Exception {
         when(console.credentials(any())).thenReturn(List.of(new CredentialOption(42, "GAL")));
-        when(console.open(new NativeCommandService.Agent(7, "AGN1", true), 42)).thenReturn("TOK");
+        when(console.open(new NativeCommandConnector.Agent(7, "AGN1", true), 42)).thenReturn("TOK");
 
         mvc.perform(get("/v2/native-command/credentials/by-supplier?supplierId=1").session(session))
                 .andExpect(content().string("[{\"id\":42,\"name\":\"GAL\"}]"));

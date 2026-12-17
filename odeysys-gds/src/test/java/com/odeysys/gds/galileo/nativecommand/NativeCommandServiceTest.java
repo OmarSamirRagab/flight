@@ -1,14 +1,14 @@
-package com.odeysys.common.nativecommand;
+package com.odeysys.gds.galileo.nativecommand;
 
+import com.odeysys.common.connector.NativeCommandConnector.Agent;
+import com.odeysys.common.connector.NativeCommandConnector.CommandResult;
+import com.odeysys.common.connector.NativeCommandConnector.CredentialOption;
 import com.odeysys.common.error.exception.ForbiddenException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
-import com.odeysys.common.galileo.GalileoSoap;
-import com.odeysys.common.nativecommand.NativeCommandRepository.CredentialOption;
-import com.odeysys.common.nativecommand.NativeCommandService.Agent;
-import com.odeysys.common.nativecommand.NativeCommandService.CommandResult;
+import com.odeysys.gds.galileo.GalileoSoap;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

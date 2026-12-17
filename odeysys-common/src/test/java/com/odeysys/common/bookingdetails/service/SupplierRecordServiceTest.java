@@ -1,6 +1,5 @@
 package com.odeysys.common.bookingdetails.service;
 
-import com.odeysys.common.bookingdetails.client.GalileoRecordClient;
 import com.odeysys.common.bookingdetails.client.SupplierAnswer;
 import com.odeysys.common.bookingdetails.dto.ActionResponse;
 import com.odeysys.common.bookingdetails.dto.TimeLimitResponse;
@@ -12,6 +11,7 @@ import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.Seg
 import com.odeysys.common.bookingdetails.repository.OrderWorkflowRepository;
 import com.odeysys.common.bookingdetails.repository.ReleasePnrRepository;
 import com.odeysys.common.bookingdetails.repository.ReleasePnrRepository.ReleasedPnr;
+import com.odeysys.common.connector.SupplierRecordConnector;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.common.error.exception.NotFoundException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
@@ -39,7 +39,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SuppressWarnings("unchecked")
@@ -55,15 +54,16 @@ class SupplierRecordServiceTest {
     private final OrderWorkflowRepository orders = mock(OrderWorkflowRepository.class);
     private final BookingActionsService actions = mock(BookingActionsService.class);
     private final SupplierAccountRepository accounts = mock(SupplierAccountRepository.class);
-    private final GalileoRecordClient galileo = mock(GalileoRecordClient.class);
+    private final SupplierRecordConnector galileo = mock(SupplierRecordConnector.class);
     private final UserRepository users = mock(UserRepository.class);
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
     private final ValueOperations<String, String> values = mock(ValueOperations.class);
     private final SupplierRecordService service = new SupplierRecordService(bookings, repository, orders, actions,
-            accounts, galileo, users, redis);
+            accounts, List.of(galileo), users, redis);
 
     @BeforeEach
     void setUp() {
+        when(galileo.supports(anyString())).thenAnswer(call -> "Galileo".equalsIgnoreCase(call.getArgument(0)));
         when(redis.opsForValue()).thenReturn(values);
         when(values.setIfAbsent(anyString(), anyString(), any())).thenReturn(true);
         when(repository.orderId(5)).thenReturn(Optional.of("ORD1"));
@@ -81,7 +81,7 @@ class SupplierRecordServiceTest {
 
     @Test
     void releasesOnceAndRecordsIt() {
-        when(galileo.release(ACCOUNT, "UR1")).thenReturn(new SupplierAnswer.Voided(List.of()));
+        when(galileo.release(ACCOUNT, "SP1", "UR1")).thenReturn(new SupplierAnswer.Voided(List.of()));
 
         assertThat(service.release(5, AGENT)).isEqualTo(ActionResponse.of(0, "PNR Released Successfully..!!", false));
 
@@ -93,7 +93,7 @@ class SupplierRecordServiceTest {
 
     @Test
     void aReleaseThatCannotBeRecordedSaysSo() {
-        when(galileo.release(ACCOUNT, "UR1")).thenReturn(new SupplierAnswer.Voided(List.of()));
+        when(galileo.release(ACCOUNT, "SP1", "UR1")).thenReturn(new SupplierAnswer.Voided(List.of()));
         doThrow(new IllegalStateException("db")).when(repository).saveReleased(any(), anyInt(), any());
 
         assertThat(service.release(5, AGENT))
@@ -102,22 +102,22 @@ class SupplierRecordServiceTest {
 
     @Test
     void anUnknownOutcomeIsNotedAndNotRepeated() {
-        when(galileo.release(ACCOUNT, "UR1")).thenReturn(new SupplierAnswer.Unknown("timeout"));
+        when(galileo.release(ACCOUNT, "SP1", "UR1")).thenReturn(new SupplierAnswer.Unknown("timeout"));
 
         ActionResponse answer = service.release(5, AGENT);
 
         assertThat(answer.haveError()).isTrue();
         assertThat(answer.message()).isEqualTo(SupplierRecordService.UNKNOWN);
-        verify(galileo, times(1)).release(any(), any());
+        verify(galileo, times(1)).release(any(), any(), any());
         verify(orders).insertNote(eq(9), eq(0), eq(1), contains("SP1"), anyString(), eq(7), eq(0), eq("BR-1"), any());
         verify(repository, never()).saveReleased(any(), anyInt(), any());
     }
 
     @Test
     void aRefusalShowsTheSuppliersText() {
-        when(galileo.release(ACCOUNT, "UR1")).thenReturn(new SupplierAnswer.Refused("TICKETED"));
+        when(galileo.release(ACCOUNT, "SP1", "UR1")).thenReturn(new SupplierAnswer.Refused("TICKETED"));
         assertThat(service.release(5, AGENT)).isEqualTo(ActionResponse.of(0, "TICKETED", true));
-        when(galileo.release(ACCOUNT, "UR1")).thenReturn(new SupplierAnswer.Refused(null));
+        when(galileo.release(ACCOUNT, "SP1", "UR1")).thenReturn(new SupplierAnswer.Refused(null));
         assertThat(service.release(5, AGENT)).isEqualTo(ActionResponse.of(0, SupplierRecordService.FAILED, true));
     }
 
@@ -133,7 +133,7 @@ class SupplierRecordServiceTest {
                 .hasMessage(SupplierRecordService.NOT_ALLOWED);
         when(values.setIfAbsent(anyString(), anyString(), any())).thenReturn(false);
         assertThatThrownBy(() -> service.release(5, AGENT)).hasMessage(SupplierRecordService.IN_PROGRESS);
-        verifyNoInteractions(galileo);
+        neverCalled();
     }
 
     @Test
@@ -143,7 +143,7 @@ class SupplierRecordServiceTest {
         booking("Sabre");
         assertThatThrownBy(() -> service.release(5, AGENT)).isInstanceOf(ConflictException.class)
                 .hasMessage("Releasing a PNR is not available yet for Sabre bookings.");
-        verifyNoInteractions(galileo);
+        neverCalled();
     }
 
     @Test
@@ -161,12 +161,37 @@ class SupplierRecordServiceTest {
     }
 
     @Test
+    void withoutAConnectorTheSupplierIsNotAvailable() {
+        SupplierRecordService bare = new SupplierRecordService(bookings, repository, orders, actions, accounts,
+                List.of(), users, redis);
+
+        assertThat(bare.timeLimit("ORD1", "SP1", "AGN1")).isEqualTo(TimeLimitResponse.NONE);
+        assertThatThrownBy(() -> bare.release(5, AGENT)).isInstanceOf(ConflictException.class)
+                .hasMessage("Releasing a PNR is not available yet for Galileo bookings.");
+        neverCalled();
+    }
+
+    @Test
+    void aBookingWithoutRecordLocatorIsLeftToTheConnector() {
+        when(repository.universalRecordLocator(5)).thenReturn(Optional.empty());
+        when(galileo.release(ACCOUNT, "SP1", null)).thenReturn(new SupplierAnswer.Refused(null));
+
+        assertThat(service.release(5, AGENT)).isEqualTo(ActionResponse.of(0, SupplierRecordService.FAILED, true));
+    }
+
+    @Test
     void timeLimitOnlyForTheOwnAgency() {
         assertThatThrownBy(() -> service.timeLimit("ORD1", "SP1", "AGN2"))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(401));
         assertThatThrownBy(() -> service.timeLimit(" ", "SP1", "AGN1"))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(400));
-        verifyNoInteractions(galileo);
+        neverCalled();
+    }
+
+    /** Only asked which suppliers it serves. */
+    private void neverCalled() {
+        verify(galileo, never()).release(any(), any(), any());
+        verify(galileo, never()).timeLimit(any(), any());
     }
 
     private void booking(String supplier) {

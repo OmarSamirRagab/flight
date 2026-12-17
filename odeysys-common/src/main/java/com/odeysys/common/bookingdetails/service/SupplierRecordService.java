@@ -1,6 +1,5 @@
 package com.odeysys.common.bookingdetails.service;
 
-import com.odeysys.common.bookingdetails.client.GalileoRecordClient;
 import com.odeysys.common.bookingdetails.client.SupplierAnswer;
 import com.odeysys.common.bookingdetails.dto.ActionResponse;
 import com.odeysys.common.bookingdetails.dto.TimeLimitResponse;
@@ -9,6 +8,8 @@ import com.odeysys.common.bookingdetails.repository.BookingDetailsRepository.Fli
 import com.odeysys.common.bookingdetails.repository.OrderWorkflowRepository;
 import com.odeysys.common.bookingdetails.repository.ReleasePnrRepository;
 import com.odeysys.common.bookingdetails.repository.ReleasePnrRepository.ReleasedPnr;
+import com.odeysys.common.connector.SupplierConnector;
+import com.odeysys.common.connector.SupplierRecordConnector;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.common.error.exception.NotFoundException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
@@ -34,8 +35,9 @@ import java.util.UUID;
 
 /**
  * What the itinerary asks of the supplier's own record of a PNR: its time limits, and its release after a void. Port of
- * legacy {@code BookingDetailsServiceImpl.getPortalTimeLimit} and {@code releasePnr}. Only Galileo is connected; the
- * other suppliers legacy knew (Amadeus, Sabre, AirBlue) get a clean refusal.
+ * legacy {@code BookingDetailsServiceImpl.getPortalTimeLimit} and {@code releasePnr}. The supplier is reached through a
+ * {@link SupplierRecordConnector} bean (Galileo has one); a supplier without one gets a clean refusal, as Amadeus,
+ * Sabre and AirBlue do.
  */
 @Slf4j
 @Service
@@ -43,7 +45,6 @@ import java.util.UUID;
 public class SupplierRecordService {
 
     static final String INVALID_ORDER_ID = "INVALID ORDER ID";
-    static final String GALILEO = "Galileo";
     static final String SABRE = "Sabre";
     static final String TIME_LIMIT_NOT_CONNECTED = "The time limit of %s bookings is not available yet.";
 
@@ -73,7 +74,7 @@ public class SupplierRecordService {
     private final OrderWorkflowRepository orders;
     private final BookingActionsService actions;
     private final SupplierAccountRepository accounts;
-    private final GalileoRecordClient galileo;
+    private final List<SupplierRecordConnector> connectors;
     private final UserRepository users;
     private final StringRedisTemplate redis;
 
@@ -100,13 +101,15 @@ public class SupplierRecordService {
             return TimeLimitResponse.NONE;
         }
         String supplier = booking.book().supplierName();
-        if (SABRE.equalsIgnoreCase(supplier)) {
-            throw new ConflictException(String.format(TIME_LIMIT_NOT_CONNECTED, supplier));
-        }
-        if (!GALILEO.equalsIgnoreCase(supplier)) {
+        Optional<SupplierRecordConnector> connector = SupplierConnector.find(connectors, supplier);
+        if (connector.isEmpty()) {
+            // Legacy answered nulls for the suppliers it did not ask, and asked Sabre.
+            if (SABRE.equalsIgnoreCase(supplier)) {
+                throw new ConflictException(String.format(TIME_LIMIT_NOT_CONNECTED, supplier));
+            }
             return TimeLimitResponse.NONE;
         }
-        return account(booking).flatMap(account -> galileo.timeLimit(account, supplierPnr(booking)))
+        return account(booking).flatMap(account -> connector.get().timeLimit(account, supplierPnr(booking)))
                 .orElse(TimeLimitResponse.NONE);
     }
 
@@ -142,23 +145,21 @@ public class SupplierRecordService {
                     book.bookingRefNo());
             throw new ConflictException(NOT_ALLOWED);
         }
-        if (!GALILEO.equalsIgnoreCase(book.supplierName())) {
-            throw new ConflictException(String.format(NOT_CONNECTED, book.supplierName()));
-        }
+        SupplierRecordConnector connector = SupplierConnector.find(connectors, book.supplierName())
+                .orElseThrow(() -> new ConflictException(String.format(NOT_CONNECTED, book.supplierName())));
         Optional<SupplierAccount> account = account(booking);
-        Optional<String> locator = repository.universalRecordLocator(book.id());
-        if (account.isEmpty() || locator.isEmpty()) {
-            log.warn("[SupplierRecordService][release] booking={} credential found={} locator found={}",
-                    book.bookingRefNo(), account.isPresent(), locator.isPresent());
+        if (account.isEmpty()) {
+            log.warn("[SupplierRecordService][release] booking={} no credential", book.bookingRefNo());
             return ActionResponse.of(0, FAILED, true);
         }
         log.info("[SupplierRecordService][release] booking={} pnr={} user={}", book.bookingRefNo(),
                 supplierPnr(booking), agent.userId());
-        return switch (galileo.release(account.get(), locator.get())) {
+        String locator = repository.universalRecordLocator(book.id()).orElse(null);
+        return switch (connector.release(account.get(), supplierPnr(booking), locator)) {
             case SupplierAnswer.Voided released -> ActionResponse.of(0, record(booking, agent), false);
             case SupplierAnswer.Unknown unknown -> {
                 log.error("[SupplierRecordService][release] booking={} pnr={} OUTCOME UNKNOWN ({}): check the PNR at "
-                        + "Galileo", book.bookingRefNo(), supplierPnr(booking), unknown.reason());
+                        + "{}", book.bookingRefNo(), supplierPnr(booking), unknown.reason(), book.supplierName());
                 noteUnknown(booking, agent);
                 yield ActionResponse.of(0, UNKNOWN, true);
             }

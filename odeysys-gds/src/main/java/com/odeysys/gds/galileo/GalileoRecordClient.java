@@ -1,8 +1,10 @@
-package com.odeysys.common.bookingdetails.client;
+package com.odeysys.gds.galileo;
 
+import com.odeysys.common.bookingdetails.client.CallFailure;
+import com.odeysys.common.bookingdetails.client.SupplierAnswer;
 import com.odeysys.common.bookingdetails.dto.TimeLimitResponse;
+import com.odeysys.common.connector.SupplierRecordConnector;
 import com.odeysys.common.flight.model.SupplierAccount;
-import com.odeysys.common.galileo.GalileoSoap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -19,13 +21,14 @@ import java.util.stream.Collectors;
 
 /**
  * The booking record of a Galileo PNR: reads its time limits and cancels it. Port of legacy
- * {@code GalileoWSUtil.syncPNRRetrieveResponse} and {@code releaseHoldPNRResponse}.
+ * {@code GalileoWSUtil.syncPNRRetrieveResponse} and {@code releaseHoldPNRResponse}. Serves the supplier "Galileo".
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class GalileoRecordClient {
+public class GalileoRecordClient implements SupplierRecordConnector {
 
+    static final String GALILEO = "Galileo";
     private static final String FARES_CANCELLED = "ITIN CHANGE - FILED FARES CANCELLED";
     private static final String UNIVERSAL_NS = "http://www.travelport.com/schema/universal_v44_0";
     private static final String COMMON_NS = "http://www.travelport.com/schema/common_v44_0";
@@ -35,7 +38,13 @@ public class GalileoRecordClient {
 
     private final GalileoSoap soap;
 
+    @Override
+    public boolean supports(String supplierName) {
+        return GALILEO.equalsIgnoreCase(supplierName);
+    }
+
     /** The time limits of a PNR; empty when Galileo did not answer with the record. */
+    @Override
     public Optional<TimeLimitResponse> timeLimit(SupplierAccount account, String pnr) {
         if (!complete(account)) {
             return Optional.empty();
@@ -86,6 +95,16 @@ public class GalileoRecordClient {
     /** "2026-12-20T23:59:00.000+02:00" becomes "2026-12-20 23:59:00"; null when missing. */
     private static String time(String value) {
         return value.length() < 19 ? null : value.substring(0, 10) + " " + value.substring(11, 19);
+    }
+
+    /** Galileo cancels by the universal record locator; without one nothing is sent. */
+    @Override
+    public SupplierAnswer release(SupplierAccount account, String supplierPnr, String recordLocator) {
+        if (recordLocator == null || recordLocator.isBlank()) {
+            log.warn("[GalileoRecordClient][release] pnr={} has no universal record locator", supplierPnr);
+            return new SupplierAnswer.Refused(null);
+        }
+        return release(account, recordLocator);
     }
 
     /**

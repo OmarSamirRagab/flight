@@ -1,4 +1,4 @@
-package com.odeysys.common.galileo;
+package com.odeysys.gds.galileo;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;

@@ -1,12 +1,12 @@
-package com.odeysys.common.nativecommand;
+package com.odeysys.gds.galileo.nativecommand;
 
+import com.odeysys.common.connector.NativeCommandConnector;
 import com.odeysys.common.error.exception.ForbiddenException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
-import com.odeysys.common.galileo.GalileoSoap;
-import com.odeysys.common.nativecommand.NativeCommandRepository.CredentialOption;
+import com.odeysys.gds.galileo.GalileoSoap;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -27,7 +27,7 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
-public class NativeCommandService {
+public class NativeCommandService implements NativeCommandConnector {
 
     static final String NOT_AUTHORIZED = "Not authorized";
     static final String CREDENTIAL_NOT_AVAILABLE = "The requested credential is not available for this agency";
@@ -56,18 +56,14 @@ public class NativeCommandService {
         this.url = url.trim().replaceAll("/+$", "");
     }
 
-    /** @param consoleEnabled the agency may use the console ({@code NATIVE_COMMAND_CONSOLE_IS_ENABLED}) */
-    public record Agent(int userId, String agencyCode, boolean consoleEnabled) {}
-
-    /** Legacy {@code NativeCommandResponseDto}. */
-    public record CommandResult(boolean success, String errorMessage, List<String> lines) {}
-
+    @Override
     public List<CredentialOption> credentials(Agent agent) {
         checkConsole(agent);
         return repository.credentials(agent.agencyCode());
     }
 
     /** Opens a terminal session; @return its host token */
+    @Override
     public String open(Agent agent, int credentialId) {
         SupplierAccount account = account(agent, credentialId);
         Document answer = call(agent, account, "CONNECT", "CreateTerminalSessionReq", " Host=\"1G\"", "");
@@ -75,6 +71,7 @@ public class NativeCommandService {
                 .filter(token -> !token.isEmpty()).orElseThrow(() -> LegacyApiException.serverError(NO_TOKEN));
     }
 
+    @Override
     public CommandResult send(Agent agent, int credentialId, String hostToken, String command) {
         SupplierAccount account = account(agent, credentialId);
         String text = command.trim();
@@ -90,6 +87,7 @@ public class NativeCommandService {
     }
 
     /** Closes the session; one Galileo already ended counts as closed. */
+    @Override
     public void close(Agent agent, int credentialId, String hostToken) {
         SupplierAccount account = account(agent, credentialId);
         try {
