@@ -162,7 +162,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
-| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport` (each .xls holds every row) |
+| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export` (each .xls holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -267,6 +267,14 @@ Bookings: newest first (legacy had no order); a page without `page` is the first
 gives a null trip date (legacy failed with 500); the client name is a case-blind prefix with `%` and `_` taken literally. The
 download is an .xls sent as `application/zip` named `Booking_Report.zip`, as legacy; its agency column leaves out a
 missing code or name (legacy wrote "null null" for the branches' own bookings).
+Sync PNR and released PNR reports: as in legacy they are not limited to the user's branches. Both are newest first
+(sync had no order), every value is bound (released PNR put them in the SQL), and `total` counts the rows that can be
+listed (legacy also counted syncs without user and releases without branch, so its total could pass the rows). Sync: a
+call without `page` or `size` lists every sync or 10 a page (legacy failed with 500), and an empty spreadsheet has the
+title only (legacy failed with 500). Released PNR: a range over 60 days is 409 "Date range should be less than 60 days"
+as legacy; a day that is neither yyyy-MM-dd nor dd-MM-yyyy is 400 (legacy 500), and a dd-MM-yyyy day is read as such
+(legacy put it in the SQL as typed and found nothing). Both spreadsheets hold every match: legacy exported only the page
+shown when an order or booking was given.
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

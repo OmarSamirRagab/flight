@@ -3,21 +3,27 @@ package com.odeysys.admin.report.controller;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
+import com.odeysys.admin.report.dto.ReleasedPnrRow;
 import com.odeysys.admin.report.dto.SalesPage;
 import com.odeysys.admin.report.dto.SalesRequest;
 import com.odeysys.admin.report.dto.StatementPage;
+import com.odeysys.admin.report.dto.SyncPnrRequest;
+import com.odeysys.admin.report.dto.SyncPnrRow;
 import com.odeysys.admin.report.dto.StatementRequest;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
 import com.odeysys.admin.report.service.BookingReportService;
+import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.SalesService;
 import com.odeysys.admin.report.service.StatementService;
+import com.odeysys.admin.report.service.SyncPnrService;
 import com.odeysys.admin.report.service.TotalDueService;
 import com.odeysys.common.web.PaginatedResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,6 +40,8 @@ public class ReportController {
     private final StatementService statement;
     private final SalesService sales;
     private final BookingReportService bookings;
+    private final SyncPnrService syncs;
+    private final ReleasedPnrService releases;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -91,5 +99,36 @@ public class ReportController {
     public void bookingsExcel(@AuthenticationPrincipal AdminSessionUser user, @RequestBody @Valid BookingReportRequest request,
                               HttpServletResponse response) {
         bookings.excel(user, request).writeAs(response, "application/zip", "attachment; filename=Booking_Report.zip");
+    }
+
+    @PostMapping("/sync-pnr-report")
+    public PaginatedResponse<SyncPnrRow> syncs(@RequestBody @Valid SyncPnrRequest request,
+                                               @RequestParam(required = false) Integer page,
+                                               @RequestParam(required = false) Integer size) {
+        return syncs.search(request, page, size);
+    }
+
+    @PostMapping("/download-sync-pnr-report-excel")
+    public void syncsExcel(@RequestBody @Valid SyncPnrRequest request, HttpServletResponse response) {
+        syncs.excel(request).writeTo(response, "SyncPNR_Report.xls");
+    }
+
+    @GetMapping("/release-pnr-report")
+    public PaginatedResponse<ReleasedPnrRow> releases(@RequestParam String releasedPNRFromDate,
+                                                      @RequestParam String releasedPNRToDate,
+                                                      @RequestParam(required = false) String orderId,
+                                                      @RequestParam(required = false) String fbBookingRefNo,
+                                                      @RequestParam(defaultValue = "0") int page,
+                                                      @RequestParam(defaultValue = "0") int size) {
+        return releases.search(releasedPNRFromDate, releasedPNRToDate, orderId, fbBookingRefNo, page, size);
+    }
+
+    /** Every match; page and size are accepted and ignored. */
+    @GetMapping("/release-pnr-report/export")
+    public void releasesExcel(@RequestParam String releasedPNRFromDate, @RequestParam String releasedPNRToDate,
+                              @RequestParam(required = false) String orderId,
+                              @RequestParam(required = false) String fbBookingRefNo, HttpServletResponse response) {
+        releases.excel(releasedPNRFromDate, releasedPNRToDate, orderId, fbBookingRefNo)
+                .writeTo(response, "Release_PNR_Report.xls");
     }
 }

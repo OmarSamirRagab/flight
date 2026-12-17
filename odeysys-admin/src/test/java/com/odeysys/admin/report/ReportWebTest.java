@@ -5,19 +5,25 @@ import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.report.controller.ReportController;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
+import com.odeysys.admin.report.dto.ReleasedPnrRow;
 import com.odeysys.admin.report.dto.SalesPage;
 import com.odeysys.admin.report.dto.SalesRequest;
 import com.odeysys.admin.report.dto.SalesRow;
 import com.odeysys.admin.report.dto.StatementPage;
+import com.odeysys.admin.report.dto.SyncPnrRequest;
+import com.odeysys.admin.report.dto.SyncPnrRow;
 import com.odeysys.admin.report.dto.StatementRequest;
 import com.odeysys.admin.report.dto.StatementRow;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
 import com.odeysys.admin.report.service.BookingReportService;
+import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.ReportScopeService;
 import com.odeysys.admin.report.service.SalesService;
 import com.odeysys.admin.report.service.StatementService;
+import com.odeysys.admin.report.service.SyncPnrService;
 import com.odeysys.admin.report.service.TotalDueService;
+import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.common.error.exception.ForbiddenException;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
@@ -43,6 +49,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -83,6 +90,12 @@ class ReportWebTest {
     private BookingReportService bookings;
 
     @MockitoBean
+    private SyncPnrService syncs;
+
+    @MockitoBean
+    private ReleasedPnrService releases;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -103,9 +116,13 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
-                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport")) {
+                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel")) {
             mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         }
+        mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
+                .andExpect(status().isTemporaryRedirect());
+        mvc.perform(get(PATH + "/release-pnr-report/export?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
+                .andExpect(status().isTemporaryRedirect());
     }
 
     @Test
@@ -220,5 +237,50 @@ class ReportWebTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("application/zip"))
                 .andExpect(header().string("Content-Disposition", "attachment; filename=Booking_Report.zip"));
+    }
+
+    @Test
+    void searchesAndDownloadsTheSyncs() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = """
+                {"fromDate": "2026-01-01", "toDate": "2026-01-31", "orderId": "", "bookingReference": ""}""";
+        when(syncs.search(eq(new SyncPnrRequest("2026-01-01", "2026-01-31", "", "")), eq(1), eq(10)))
+                .thenReturn(new PaginatedResponse<>(List.of(new SyncPnrRow("ORD1", "FB1", 2, "PNR1", "2026-01-10 09:05:11.0", 7,
+                        "Sara Ali")), 1));
+        mvc.perform(json(post(PATH + "/sync-pnr-report?&size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"orderId\":\"ORD1\",\"fbBookingRefNo\":\"FB1\",\"syncCount\":2,"
+                        + "\"pnr\":\"PNR1\",\"creationTime\":\"2026-01-10 09:05:11.0\",\"pccId\":7,\"userName\":\"Sara Ali\"}],"
+                        + "\"total\":1}"));
+        mvc.perform(json(post(PATH + "/sync-pnr-report"), "{\"toDate\": \"2026-01-31\"}").session(session))
+                .andExpect(status().isBadRequest());
+        when(syncs.excel(any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/download-sync-pnr-report-excel?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"SyncPNR_Report.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsTheReleasedPnrs() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(releases.search("2026-01-01", "2026-01-31", null, "FB1", 1, 10)).thenReturn(new PaginatedResponse<>(List.of(
+                new ReleasedPnrRow("sara", "ORD1", "FB1", "Amadeus", "SP1", "Cairo", "", "Flight", "2026-01-10 14:03:22.0")), 1));
+        mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"
+                        + "&fbBookingRefNo=FB1&size=10&page=1").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"userName\":\"sara\",\"orderId\":\"ORD1\",\"fbBookingRef\":\"FB1\","
+                        + "\"supplierName\":\"Amadeus\",\"supplierPNR\":\"SP1\",\"branchName\":\"Cairo\",\"agencyName\":\"\","
+                        + "\"serviceType\":\"Flight\",\"releasedTime\":\"2026-01-10 14:03:22.0\"}],\"total\":1}"));
+        when(releases.search("2026-01-01", "2026-06-30", null, null, 0, 0))
+                .thenThrow(new ConflictException(ReleasedPnrService.RANGE_TOO_LONG));
+        mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-06-30")
+                        .session(session))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(ReleasedPnrService.RANGE_TOO_LONG)));
+        when(releases.excel("2026-01-01", "2026-01-31", null, null)).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(get(PATH + "/release-pnr-report/export?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"
+                        + "&size=10&page=2").session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Release_PNR_Report.xls\""));
     }
 }

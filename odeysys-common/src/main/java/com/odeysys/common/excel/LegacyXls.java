@@ -50,26 +50,43 @@ public final class LegacyXls {
 
     /** Title in A1, merged over {@code mergedColumns} columns, followed by one blank row. */
     public LegacyXls title(String title, int mergedColumns, int styledCells) {
+        return titleAt(0, title, mergedColumns, styledCells);
+    }
+
+    /**
+     * Title in cell {@code firstCell} of the first row, with {@code styledCells} styled cells from there; A1 is merged over
+     * {@code mergedColumns} columns, followed by one blank row.
+     */
+    public LegacyXls titleAt(int firstCell, String title, int mergedColumns, int styledCells) {
         Row row = sheet.createRow(nextRow++);
-        for (int i = 0; i < styledCells; i++) {
+        for (int i = firstCell; i < firstCell + styledCells; i++) {
             row.createCell(i).setCellStyle(titleStyle);
         }
-        row.getCell(0).setCellValue(title);
+        row.getCell(firstCell).setCellValue(title);
         sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, mergedColumns - 1));
         CellStyle centered = workbook.createCellStyle();
         centered.cloneStyleFrom(titleStyle);
         centered.setAlignment(HorizontalAlignment.CENTER);
-        row.getCell(0).setCellStyle(centered);
+        row.getCell(firstCell).setCellStyle(centered);
         sheet.createRow(nextRow++);
         return this;
     }
 
     public LegacyXls header(List<String> headers) {
+        return header(headers, headerStyle);
+    }
+
+    /** A header row in the title's green, as some legacy sheets have. */
+    public LegacyXls greenHeader(List<String> headers) {
+        return header(headers, titleStyle);
+    }
+
+    private LegacyXls header(List<String> headers, CellStyle style) {
         Row row = sheet.createRow(nextRow++);
         for (int i = 0; i < headers.size(); i++) {
             Cell cell = row.createCell(i);
             cell.setCellValue(headers.get(i));
-            cell.setCellStyle(headerStyle);
+            cell.setCellStyle(style);
         }
         return this;
     }
