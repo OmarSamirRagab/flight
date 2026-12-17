@@ -36,8 +36,8 @@ import java.util.UUID;
 /**
  * What the itinerary asks of the supplier's own record of a PNR: its time limits, and its release after a void. Port of
  * legacy {@code BookingDetailsServiceImpl.getPortalTimeLimit} and {@code releasePnr}. The supplier is reached through a
- * {@link SupplierRecordConnector} bean (Galileo has one); a supplier without one gets a clean refusal, as Amadeus,
- * Sabre and AirBlue do.
+ * {@link SupplierRecordConnector} bean (Galileo and Sabre have one); a supplier without one gets a clean refusal, as
+ * Amadeus and AirBlue do.
  */
 @Slf4j
 @Service
