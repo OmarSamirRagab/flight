@@ -162,7 +162,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
-| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport` (each .xls holds every row) |
+| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment` (each spreadsheet holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -284,6 +284,18 @@ match the start of the value and email any part, with `%` and `_` taken literall
 `quoteStatusValue` is no longer a 500, and the spreadsheet is never another request's list (legacy kept the last result
 in a shared field). The trip type is read from the flight widget with `LegacySerialReader`, never `ObjectInputStream`;
 an unreadable widget gives "" as legacy. No search result is written to disk (legacy wrote `myQuote_resp.json`).
+Transfer PNR: one query in place of procedure `TRANSFER_PNR_REPORT`, which put the values in its SQL; same rows (checked
+on MySQL). The request is checked (legacy never ran its checks, so a bad day was 500): days are dd-MM-yyyy, and no agency
+means every agency of the branches, as -11 (legacy failed with 500 unless the user was limited to branches). Chosen
+agencies match either side whatever the branches, as legacy. Rows are counted and paged in SQL; the header row has no
+borders.
+Daily sales: calls legacy's procedure `DAILY_SALES_REPORT` as legacy did (it only writes temporary tables), for one agency
+or, with no agency or agency 0, the branch's own bookings. -11 is 403 for everyone (legacy: 403 for users limited to
+branches, 500 for others), a group without organization gives no rows (legacy 500), a bad day 400 (legacy 500), more than
+60 days 409 as legacy. Paged in memory as legacy. The .xlsx is written by `SimpleXlsx` (common), without poi-ooxml: same
+title, header, widths and cell types; the export ignores `page` and `size` (the frontend sends "undefined").
+Agency assignment: plain SQL in place of procedure `GET_ORGANIZATION_ASSIGNED_ATTRIBUTES_DETAILS`, same JSON including
+`valueForExcel`; categories and attributes ordered by id (legacy had no order). As in legacy, any agency code.
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

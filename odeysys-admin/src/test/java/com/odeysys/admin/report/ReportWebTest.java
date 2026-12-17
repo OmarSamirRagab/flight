@@ -3,8 +3,10 @@ package com.odeysys.admin.report;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.report.controller.ReportController;
+import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
+import com.odeysys.admin.report.dto.DailySalesRow;
 import com.odeysys.admin.report.dto.QuotationReportRequest;
 import com.odeysys.admin.report.dto.QuotationReportRow;
 import com.odeysys.admin.report.dto.ReleasedPnrRow;
@@ -18,7 +20,11 @@ import com.odeysys.admin.report.dto.StatementRequest;
 import com.odeysys.admin.report.dto.StatementRow;
 import com.odeysys.admin.report.dto.TotalDueRequest;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.dto.TransferPnrRequest;
+import com.odeysys.admin.report.dto.TransferPnrRow;
+import com.odeysys.admin.report.service.AgencyCategoryService;
 import com.odeysys.admin.report.service.BookingReportService;
+import com.odeysys.admin.report.service.DailySalesService;
 import com.odeysys.admin.report.service.QuotationReportService;
 import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.ReportScopeService;
@@ -26,11 +32,13 @@ import com.odeysys.admin.report.service.SalesService;
 import com.odeysys.admin.report.service.StatementService;
 import com.odeysys.admin.report.service.SyncPnrService;
 import com.odeysys.admin.report.service.TotalDueService;
+import com.odeysys.admin.report.service.TransferPnrService;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.common.error.exception.ForbiddenException;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
 import com.odeysys.common.excel.LegacyXls;
+import com.odeysys.common.excel.SimpleXlsx;
 import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
@@ -102,6 +110,15 @@ class ReportWebTest {
     private QuotationReportService quotations;
 
     @MockitoBean
+    private TransferPnrService transfers;
+
+    @MockitoBean
+    private DailySalesService dailySales;
+
+    @MockitoBean
+    private AgencyCategoryService categories;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -122,13 +139,16 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
-                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport")) {
+                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport", "/transfer-pnr", "/transfer-pnr/export")) {
             mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         }
         mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
                 .andExpect(status().isTemporaryRedirect());
         mvc.perform(get(PATH + "/release-pnr-report/export?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
                 .andExpect(status().isTemporaryRedirect());
+        mvc.perform(get(PATH + "/daily-sales-report?branchId=10&invoiceFromDate=2026-01-01&invoiceToDate=2026-01-31"))
+                .andExpect(status().isTemporaryRedirect());
+        mvc.perform(get(PATH + "/agency-assigment?agencyCode=AGN11")).andExpect(status().isTemporaryRedirect());
     }
 
     @Test
@@ -313,5 +333,69 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/downloadQuotationReport/?size=10&page=1"), body).session(session))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"Quote_Report.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsTheTransfers() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = """
+                {"branchIds": [10], "agencyIds": [-11], "fromDate": "01-01-2026", "toDate": "31-01-2026"}""";
+        when(transfers.search(any(), eq(new TransferPnrRequest(List.of(10), List.of(-11), "01-01-2026", "31-01-2026")), eq(1),
+                eq(10))).thenReturn(new PaginatedResponse<>(List.of(new TransferPnrRow("FB1", "P1", "AGN11", "Nile", "AGN21",
+                "Pyramid", "2026-01-10 11:00:00.0", "Approved", "Sara")), 1));
+        mvc.perform(json(post(PATH + "/transfer-pnr/?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"bookingRef\":\"FB1\",\"pnrNumber\":\"P1\","
+                        + "\"sourceAgencyCode\":\"AGN11\",\"sourceAgencyName\":\"Nile\",\"targetAgencyCode\":\"AGN21\","
+                        + "\"targetAgencyName\":\"Pyramid\",\"transferTime\":\"2026-01-10 11:00:00.0\","
+                        + "\"transferStatus\":\"Approved\",\"createdBy\":\"Sara\"}],\"total\":1}"));
+        mvc.perform(json(post(PATH + "/transfer-pnr"), body.replace("01-01-2026", "2026-01-01")).session(session))
+                .andExpect(status().isBadRequest());
+        when(transfers.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/transfer-pnr/export?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"transfer_pnr_report.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsTheDailySales() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(dailySales.search(any(), eq(10), eq(11), eq("2026-01-01"), eq("2026-01-31"), eq(1), eq(10)))
+                .thenReturn(new PaginatedResponse<>(List.of(new DailySalesRow("Cairo", "Nile", "AGN11", "2026-01-10 10:00:00",
+                        "Adult", "Adam", "TK1", "GDS", "AIR", "Booked", "2026-02-01 08:30:00", "CAI-DXB", 1, "Amadeus", "IATA",
+                        100.0, 110.5, 100.0, 20.0, 0.0, 10.0, 130.0, null, null, "Cash", "FB1", "ORD1")), 1));
+        mvc.perform(get(PATH + "/daily-sales-report?branchId=10&invoiceFromDate=2026-01-01&invoiceToDate=2026-01-31"
+                        + "&agencyId=11&size=10&page=1").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"branch\":\"Cairo\",\"agencyName\":\"Nile\","
+                        + "\"organizationCode\":\"AGN11\",\"bookingTime\":\"2026-01-10 10:00:00\",\"passengerType\":\"Adult\","
+                        + "\"clientName\":\"Adam\",\"ticketNumber\":\"TK1\",\"gdsPnr\":\"GDS\",\"airlinePnr\":\"AIR\","
+                        + "\"status\":\"Booked\",\"travelDate\":\"2026-02-01 08:30:00\",\"route\":\"CAI-DXB\",\"segmentsCount\":1,"
+                        + "\"supplier\":\"Amadeus\",\"iataName\":\"IATA\",\"netBasicFare\":100.0,\"grossBasicFare\":110.5,"
+                        + "\"totalPayableToSupplier\":100.0,\"netTax\":20.0,\"discount\":0.0,\"profit\":10.0,\"total\":130.0,"
+                        + "\"refundAmount\":null,\"refundCommission\":null,\"paymentType\":\"Cash\",\"bookingRef\":\"FB1\","
+                        + "\"orderId\":\"ORD1\"}],\"total\":1}"));
+        mvc.perform(get(PATH + "/daily-sales-report?invoiceFromDate=2026-01-01&invoiceToDate=2026-01-31").session(session))
+                .andExpect(status().isBadRequest());
+        when(dailySales.excel(any(), eq(10), eq(null), eq("2026-01-01"), eq("2026-01-31")))
+                .thenReturn(new SimpleXlsx("x", "x", List.of("a"), List.of(10)));
+        mvc.perform(get(PATH + "/daily-sales-report/export?branchId=10&invoiceFromDate=2026-01-01&invoiceToDate=2026-01-31"
+                        + "&page=undefined&size=undefined").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(SimpleXlsx.CONTENT_TYPE))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Daily Sales Report.xlsx\""));
+    }
+
+    @Test
+    void listsTheAgencysCategories() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(categories.of("AGN11")).thenReturn(List.of(AgencyCategory.of(1, "Tier",
+                List.of(new AgencyCategory.Attribute(11, "Gold"), new AgencyCategory.Attribute(12, "Silver")))));
+        mvc.perform(get(PATH + "/agency-assigment?agencyCode=AGN11").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("[{\"valueForExcel\":\"Gold- Silver\",\"CATEGORY_ID\":1,\"CATEGORY_NAME\":\"Tier\","
+                        + "\"ASSIGNED_ATTRIBUTES\":[{\"CATEGORY_ATTRIBUTE_ID\":11,\"ATTRIBUTE_NAME\":\"Gold\"},"
+                        + "{\"CATEGORY_ATTRIBUTE_ID\":12,\"ATTRIBUTE_NAME\":\"Silver\"}]}]"));
+        mvc.perform(get(PATH + "/agency-assigment").session(session)).andExpect(status().isBadRequest());
     }
 }

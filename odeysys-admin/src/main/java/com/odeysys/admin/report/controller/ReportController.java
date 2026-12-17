@@ -1,8 +1,10 @@
 package com.odeysys.admin.report.controller;
 
 import com.odeysys.admin.auth.model.AdminSessionUser;
+import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
+import com.odeysys.admin.report.dto.DailySalesRow;
 import com.odeysys.admin.report.dto.QuotationReportRequest;
 import com.odeysys.admin.report.dto.QuotationReportRow;
 import com.odeysys.admin.report.dto.ReleasedPnrRow;
@@ -13,14 +15,19 @@ import com.odeysys.admin.report.dto.SyncPnrRequest;
 import com.odeysys.admin.report.dto.SyncPnrRow;
 import com.odeysys.admin.report.dto.StatementRequest;
 import com.odeysys.admin.report.dto.TotalDueRequest;
+import com.odeysys.admin.report.dto.TransferPnrRequest;
+import com.odeysys.admin.report.dto.TransferPnrRow;
 import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.service.AgencyCategoryService;
 import com.odeysys.admin.report.service.BookingReportService;
+import com.odeysys.admin.report.service.DailySalesService;
 import com.odeysys.admin.report.service.QuotationReportService;
 import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.SalesService;
 import com.odeysys.admin.report.service.StatementService;
 import com.odeysys.admin.report.service.SyncPnrService;
 import com.odeysys.admin.report.service.TotalDueService;
+import com.odeysys.admin.report.service.TransferPnrService;
 import com.odeysys.common.web.PaginatedResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -32,6 +39,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** The admin reports; same paths and bodies as legacy {@code ReportsControllerV2}. */
 @RestController
@@ -46,6 +55,9 @@ public class ReportController {
     private final SyncPnrService syncs;
     private final ReleasedPnrService releases;
     private final QuotationReportService quotations;
+    private final TransferPnrService transfers;
+    private final DailySalesService dailySales;
+    private final AgencyCategoryService categories;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -149,5 +161,46 @@ public class ReportController {
     public void quotationsExcel(@AuthenticationPrincipal AdminSessionUser user,
                                 @RequestBody @Valid QuotationReportRequest request, HttpServletResponse response) {
         quotations.excel(user, request).writeTo(response, "Quote_Report.xls");
+    }
+
+    /** The frontend calls it with a trailing slash. */
+    @PostMapping("/transfer-pnr")
+    public PaginatedResponse<TransferPnrRow> transfers(@AuthenticationPrincipal AdminSessionUser user,
+                                                       @RequestBody @Valid TransferPnrRequest request,
+                                                       @RequestParam(required = false) Integer page,
+                                                       @RequestParam(required = false) Integer size) {
+        return transfers.search(user, request, page, size);
+    }
+
+    /** Every transfer; page and size are ignored. */
+    @PostMapping("/transfer-pnr/export")
+    public void transfersExcel(@AuthenticationPrincipal AdminSessionUser user, @RequestBody @Valid TransferPnrRequest request,
+                               HttpServletResponse response) {
+        transfers.excel(user, request).writeTo(response, "transfer_pnr_report.xls");
+    }
+
+    @GetMapping("/daily-sales-report")
+    public PaginatedResponse<DailySalesRow> dailySales(@AuthenticationPrincipal AdminSessionUser user,
+                                                       @RequestParam Integer branchId,
+                                                       @RequestParam(required = false) Integer agencyId,
+                                                       @RequestParam String invoiceFromDate, @RequestParam String invoiceToDate,
+                                                       @RequestParam(required = false) Integer page,
+                                                       @RequestParam(required = false) Integer size) {
+        return dailySales.search(user, branchId, agencyId, invoiceFromDate, invoiceToDate, page, size);
+    }
+
+    /** Every line; page and size are not read (the frontend sends "undefined"). */
+    @GetMapping("/daily-sales-report/export")
+    public void dailySalesExcel(@AuthenticationPrincipal AdminSessionUser user, @RequestParam Integer branchId,
+                                @RequestParam(required = false) Integer agencyId, @RequestParam String invoiceFromDate,
+                                @RequestParam String invoiceToDate, HttpServletResponse response) {
+        dailySales.excel(user, branchId, agencyId, invoiceFromDate, invoiceToDate)
+                .writeTo(response, "Daily Sales Report.xlsx");
+    }
+
+    /** The legacy path is misspelled. */
+    @GetMapping("/agency-assigment")
+    public List<AgencyCategory> agencyCategories(@RequestParam String agencyCode) {
+        return categories.of(agencyCode);
     }
 }
