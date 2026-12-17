@@ -34,6 +34,7 @@ class AmadeusServer extends AmadeusSoap {
         Map<String, String> fields = new HashMap<>(Map.of("endpoint_URL", "https://amadeus.example", "WSAP", "1ASIWTEST",
                 "office_id", "CAIEG2100", "userId", "WSAGENT", "password", "hidden&1", "SUPPLIER_CURRENCY", "EGP"));
         for (String service : List.of("PNR_Retrieve", "PNR_cancel", "Security_Signout", "Fare_PricePNRWithBookingClass",
+                "Fare_InformativePricingWithoutPNR",
                 "Ticket_Display_TST", "Ticket_Delete_TST", "CreateTSTFromPricing", "PNR_AddMultiElements",
                 "DocIssuance_IssueTicket")) {
             fields.put(service + "_action", "http://webservices.amadeus.com/" + service);

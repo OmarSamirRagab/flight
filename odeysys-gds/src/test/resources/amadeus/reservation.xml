@@ -34,6 +34,7 @@
         <companyDetail><identification>MS</identification></companyDetail>
         <productDetails><identification>910</identification><classOfService>Y</classOfService></productDetails>
       </travelProduct>
+      <flightDetail><productDetails><equipment>738</equipment><numOfStops>0</numOfStops><duration>0400</duration></productDetails><departureInformation><departTerminal>3</departTerminal></departureInformation><arrivalStationInfo><terminal>1</terminal></arrivalStationInfo></flightDetail>
       <itineraryReservationInfo><reservation><companyId>MS</companyId><controlNumber>XYZ789</controlNumber></reservation></itineraryReservationInfo>
       <relatedProduct><quantity>2</quantity><status>HK</status></relatedProduct>
       <cabinDetails><cabinDetails><classDesignator>Y</classDesignator></cabinDetails></cabinDetails>

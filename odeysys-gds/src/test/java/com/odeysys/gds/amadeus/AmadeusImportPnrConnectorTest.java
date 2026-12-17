@@ -1,14 +1,21 @@
 package com.odeysys.gds.amadeus;
 
+import com.odeysys.common.connector.ImportPnrConnector.PriceRequest;
+import com.odeysys.common.connector.ImportPnrConnector.Pricing;
 import com.odeysys.common.connector.ImportPnrConnector.Retrieval;
+import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.importpnr.model.ImportedPnr;
+import com.odeysys.gds.SoapXml;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.client.ResourceAccessException;
+import org.w3c.dom.Document;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -94,7 +101,7 @@ class AmadeusImportPnrConnectorTest {
         assertThat(state.travelers()).extracting(AmadeusPnr.Traveler::tattoo).containsExactly("2", "3", "4", "2");
         assertThat(state.segments().getFirst()).isEqualTo(new AmadeusPnr.Segment("1", "", "MS", "910", "CAI", "DXB",
                 LocalDateTime.of(2027, 1, 20, 8, 30), LocalDateTime.of(2027, 1, 20, 11, 30), "Y", "ECONOMY", "HK",
-                "MS"));
+                "MS", "3", "1", 240, "738"));
         assertThat(state.sameAs(AmadeusPnrReader.read(AmadeusPnrReply.reply(
                 com.odeysys.gds.SoapXml.parse(RECORD.getBytes()).orElseThrow()).orElseThrow()).orElseThrow())).isTrue();
     }
@@ -173,6 +180,114 @@ class AmadeusImportPnrConnectorTest {
                 .isEqualTo(new Retrieval.Failed(AmadeusImportPnrConnector.MSG_NO_RESPONSE));
         assertThat(connector.retrieve(AmadeusServer.account(Map.of("WSAP", "")), "ABC123"))
                 .isInstanceOf(Retrieval.Failed.class);
+    }
+
+    // ---------------------------------------------------------------- pricing
+
+    static final PriceRequest REQUEST = new PriceRequest("USD", new BigDecimal("0.02"), null);
+    static final String PRICE = resource("price.xml");
+
+    @Test
+    void pricesTheFlightsWithoutAPnrChange() {
+        ImportedPnr pnr = retrieved(RECORD);
+        server.reset(RECORD, PRICE);
+
+        Pricing.Priced priced = (Pricing.Priced) connector.price(ACCOUNT, pnr, REQUEST);
+
+        assertThat(server.opened).isZero();
+        assertThat(server.actions).containsExactly("http://webservices.amadeus.com/PNR_Retrieve",
+                "http://webservices.amadeus.com/Fare_InformativePricingWithoutPNR");
+        String request = server.requests.get(1);
+        assertThat(SoapXml.parse(request.getBytes())).isPresent();
+        assertThat(request).contains("<quantity>1</quantity><numberOfUnits>2</numberOfUnits>",
+                "<measurementValue>1</measurementValue></travellerDetails><travellerDetails><measurementValue>2",
+                "<quantity>2</quantity><numberOfUnits>1</numberOfUnits></segmentControlDetails>"
+                        + "</segmentRepetitionControl><travellersID><travellerDetails><measurementValue>3",
+                "<valueQualifier>CH</valueQualifier>", "<valueQualifier>INF</valueQualifier>",
+                "<departureDate>200127</departureDate><departureTime>0830</departureTime>",
+                "<marketingCompany>MS</marketingCompany><operatingCompany>MS</operatingCompany>",
+                "<flightNumber>911</flightNumber><bookingClass>Y</bookingClass>", "<itemNumber>2</itemNumber>",
+                "<currencyIsoCode>EGP</currencyIsoCode>").doesNotContain("JANE", "DOE");
+
+        FlightOffer offer = priced.offer();
+        assertThat(offer.price()).isEqualTo(new FlightOffer.Price(new BigDecimal("570.00"),
+                new BigDecimal("144.00"), new BigDecimal("714.00"), "USD", new BigDecimal("35700.00"), "EGP",
+                new BigDecimal("0.02")));
+        assertThat(offer.paxFares()).extracting(FlightOffer.PaxFare::type, FlightOffer.PaxFare::count,
+                FlightOffer.PaxFare::base, FlightOffer.PaxFare::taxes).containsExactly(
+                Tuple.tuple(PaxType.ADT, 2, new BigDecimal("400.00"), new BigDecimal("100.00")),
+                Tuple.tuple(PaxType.CHD, 1, new BigDecimal("150.00"), new BigDecimal("40.00")),
+                Tuple.tuple(PaxType.INF, 1, new BigDecimal("20.00"), new BigDecimal("4.00")));
+        assertThat(offer.paxFares().getFirst().taxBreakup()).containsExactly(
+                new FlightOffer.TaxItem("EQ", new BigDecimal("40.00")), new FlightOffer.TaxItem("F",
+                        new BigDecimal("10.00")));
+        assertThat(offer.refundableInfo()).isEqualTo("NON-REFUNDABLE");
+        assertThat(offer.multiCarrier()).isFalse();
+        assertThat(offer.journeys()).hasSize(2);
+        FlightOffer.Journey onward = offer.journeys().getFirst();
+        assertThat(onward.platingCarrier()).isEqualTo("MS");
+        assertThat(onward.fare().fareType()).isEqualTo("Published Fare");
+        assertThat(onward.fare().baggage()).extracting(FlightOffer.Baggage::checkIn)
+                .containsExactly("Weight 30 Kilograms Allowed.", "Weight 30 Kilograms Allowed.",
+                        "Weight 10 Kilograms Allowed.");
+        assertThat(onward.segments().getFirst()).isEqualTo(new FlightOffer.Segment("CAI", "DXB",
+                LocalDateTime.of(2027, 1, 20, 8, 30), LocalDateTime.of(2027, 1, 20, 11, 30), "3", "1", 240, "MS",
+                "910", "MS", null, "738", new FlightOffer.SegmentFare("ECONOMY", "Y", null)));
+        assertThat(priced.fareBases()).containsExactly("YOWADT", "YOWADT");
+        assertThat(priced.dealCode()).isNull();
+        assertThat(priced.negotiated()).isFalse();
+        assertThat(JSON.readValue(priced.state(), AmadeusFare.class))
+                .isEqualTo(new AmadeusFare(new BigDecimal("35700.00"), "MS"));
+    }
+
+    @Test
+    void aChangedPnrIsNotPriced() {
+        ImportedPnr pnr = retrieved(RECORD);
+        server.reset(RECORD.replace("<firstName>JOHNMR</firstName>", "<firstName>JACKMR</firstName>"),
+                RECORD.replaceFirst("<classOfService>Y</classOfService>", "<classOfService>B</classOfService>"),
+                RECORD.replace("ABC123", "OTHER1"));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST)).isEqualTo(new Pricing.Failed(
+                AmadeusImportPnrConnector.MSG_CHANGED));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST)).isEqualTo(new Pricing.Failed(
+                AmadeusImportPnrConnector.MSG_CHANGED));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST)).isEqualTo(new Pricing.Failed(
+                AmadeusImportPnrConnector.MSG_CHANGED));
+        assertThat(server.requests).hasSize(3);
+    }
+
+    @Test
+    void whatCannotBePricedFails() {
+        ImportedPnr pnr = retrieved(RECORD);
+        String refused = AmadeusServer.envelope("<Fare_InformativePricingWithoutPNRReply><errorGroup>"
+                + "<errorOrWarningCodeDetails><errorDetails><errorCode>0</errorCode></errorDetails>"
+                + "</errorOrWarningCodeDetails><errorWarningDescription><freeText>NO FARE FOR BOOKING CODE</freeText>"
+                + "</errorWarningDescription></errorGroup></Fare_InformativePricingWithoutPNRReply>");
+        server.reset(RECORD, refused, RECORD, PRICE.replace(">EGP<", ">USD<"), RECORD,
+                new ResourceAccessException("t"), RECORD, PRICE.replace("<unitQualifier>IN</unitQualifier>",
+                        "<unitQualifier>CH</unitQualifier>"), AmadeusServer.fault("soap:Server", "BUSY"));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed("NO FARE FOR BOOKING CODE"));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed(AmadeusPnrPricing.MSG_CURRENCY));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed(AmadeusImportPnrConnector.MSG_PRICING_NO_RESPONSE));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed(AmadeusPnrPricing.MSG_UNREADABLE));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST)).isEqualTo(new Pricing.Failed("BUSY"));
+    }
+
+    @Test
+    void negotiatedFaresAndBaggage() {
+        ImportedPnr pnr = retrieved(RECORD);
+        server.reset(RECORD, PRICE.replace("LAST TKT DTE 15JAN27", "NEGOTIATED FARES").replace(
+                "TICKETS ARE NON-REFUNDABLE", "PENALTY APPLIES"));
+        Pricing.Priced priced = (Pricing.Priced) connector.price(ACCOUNT, pnr, REQUEST);
+        assertThat(priced.negotiated()).isTrue();
+        assertThat(priced.offer().refundableInfo()).isEqualTo("REFUNDABLE");
+        assertThat(priced.offer().journeys().getFirst().fare().fareType()).isEqualTo("Negotiated Fare");
+        Document bag = SoapXml.parse(("<g><baggageAllowance><baggageDetails><freeAllowance>2</freeAllowance>"
+                + "<quantityCode>N</quantityCode></baggageDetails></baggageAllowance></g>").getBytes()).orElseThrow();
+        assertThat(AmadeusPnrPricing.checkIn(bag.getDocumentElement())).isEqualTo("Number 2 Piece Allowed.");
     }
 
     @Test

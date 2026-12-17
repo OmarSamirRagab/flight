@@ -6,6 +6,7 @@ import com.odeysys.gds.amadeus.AmadeusPnr.Segment;
 import com.odeysys.gds.amadeus.AmadeusPnr.Traveler;
 import org.w3c.dom.Element;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -135,14 +136,23 @@ final class AmadeusPnrReader {
         Element details = first(product, "productDetails").orElseThrow();
         String operating = first(info, "legInfo").flatMap(l -> first(l, "operatingCompany"))
                 .map(Element::getTextContent).map(String::trim).filter(o -> !o.isEmpty()).orElse(carrier);
+        Optional<Element> flight = first(info, "flightDetail");
+        LocalDateTime departure = dateTime(times, "depDate", "depTime");
+        LocalDateTime arrival = dateTime(times, "arrDate", "arrTime");
+        // "0315": the flight time; local times of two airports otherwise.
+        int minutes = flight.flatMap(f -> AmadeusPnrReply.text(f, "duration")).filter(d -> d.matches("\\d{3,4}"))
+                .map(d -> Integer.parseInt(d) / 100 * 60 + Integer.parseInt(d) % 100)
+                .orElse((int) Math.max(0, Duration.between(departure, arrival).toMinutes()));
         return new Segment(tattoo, groups.getOrDefault(tattoo, ""), carrier,
                 AmadeusPnrReply.text(details, "identification").orElse(""),
                 first(product, "boardpointDetail").flatMap(b -> AmadeusPnrReply.text(b, "cityCode")).orElse(""),
                 first(product, "offpointDetail").flatMap(b -> AmadeusPnrReply.text(b, "cityCode")).orElse(""),
-                dateTime(times, "depDate", "depTime"), dateTime(times, "arrDate", "arrTime"),
-                AmadeusPnrReply.text(details, "classOfService").orElse(""),
+                departure, arrival, AmadeusPnrReply.text(details, "classOfService").orElse(""),
                 cabin(first(info, "cabinDetails").flatMap(c -> AmadeusPnrReply.text(c, "classDesignator")).orElse("")),
-                first(info, "relatedProduct").flatMap(r -> AmadeusPnrReply.text(r, "status")).orElse(""), operating);
+                first(info, "relatedProduct").flatMap(r -> AmadeusPnrReply.text(r, "status")).orElse(""), operating,
+                flight.flatMap(f -> AmadeusPnrReply.text(f, "departTerminal")).orElse(null),
+                flight.flatMap(f -> first(f, "arrivalStationInfo")).flatMap(a -> AmadeusPnrReply.text(a, "terminal"))
+                        .orElse(null), minutes, flight.flatMap(f -> AmadeusPnrReply.text(f, "equipment")).orElse(null));
     }
 
     private static LocalDateTime dateTime(Element product, String date, String time) {

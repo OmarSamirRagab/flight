@@ -32,10 +32,12 @@ record AmadeusPnr(String locator, List<Traveler> travelers, List<Segment> segmen
     /**
      * @param tattoo the segment reference (ST)
      * @param group  the connection the segment belongs to ("2-3"), "" for a flight of its own
+     * @param departureTerminal null when Amadeus does not say, as the arrival terminal and the equipment
      */
     record Segment(String tattoo, String group, String carrier, String flightNumber, String origin,
                    String destination, LocalDateTime departure, LocalDateTime arrival, String bookingClass,
-                   String cabinClass, String status, String operatingCarrier) {
+                   String cabinClass, String status, String operatingCarrier, String departureTerminal,
+                   String arrivalTerminal, int flightMinutes, String equipment) {
 
         boolean sameFlight(Segment other) {
             return carrier.equals(other.carrier) && flightNumber.equals(other.flightNumber)
