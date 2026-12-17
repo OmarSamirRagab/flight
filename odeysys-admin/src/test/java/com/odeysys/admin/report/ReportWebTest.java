@@ -1,0 +1,112 @@
+package com.odeysys.admin.report;
+
+import com.odeysys.admin.auth.model.AdminSessionUser;
+import com.odeysys.admin.config.SecurityConfig;
+import com.odeysys.admin.report.controller.ReportController;
+import com.odeysys.admin.report.dto.TotalDueRequest;
+import com.odeysys.admin.report.dto.TotalDueRow;
+import com.odeysys.admin.report.service.TotalDueService;
+import com.odeysys.common.config.CommonInfrastructureConfig;
+import com.odeysys.common.config.JacksonCompatibilityConfig;
+import com.odeysys.common.excel.LegacyXls;
+import com.odeysys.common.security.SessionAttributes;
+import com.odeysys.common.user.model.User;
+import com.odeysys.common.user.repository.UserRepository;
+import com.odeysys.common.web.PaginatedResponse;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** The report calls exactly as the report pages of the frontend send them. */
+@WebMvcTest(controllers = ReportController.class, properties = {
+        "odeysys.web.allowed-origins=https://admin.example",
+        "odeysys.web.correlation-header=X-Correlation-Id",
+        "odeysys.security.login-attempts.max-attempts=5",
+        "odeysys.security.login-attempts.lock-time=30",
+        "odeysys.security.login-attempts.lock-unit=MINUTES",
+        "odeysys.messaging.url=http://localhost:1",
+        "odeysys.messaging.client-id=test",
+        "odeysys.messaging.api-key=test",
+        "odeysys.messaging.accept=application/json"})
+@Import({SecurityConfig.class, CommonInfrastructureConfig.class, JacksonCompatibilityConfig.class})
+class ReportWebTest {
+
+    private static final String PATH = "/Admin2/reports";
+    private static final String TOTAL_DUE = """
+            {"branchIds": [10], "agencyIds": [-11], "invoiceFromDate": "2026-01-01", "invoiceToDate": "2026-01-31",
+             "invoiceNumber": null, "customerName": null, "bookingReference": null}""";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private TotalDueService totalDue;
+
+    @MockitoBean
+    private UserRepository userRepository;
+
+    private MockHttpSession loggedIn() {
+        User user = mock(User.class);
+        when(user.isActive()).thenReturn(true);
+        when(userRepository.findById(9)).thenReturn(Optional.of(user));
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(SessionAttributes.LOGGEDIN_USER, AdminSessionUser.builder().userId(9).build());
+        return session;
+    }
+
+    private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    @Test
+    void needsASession() throws Exception {
+        mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
+        mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
+    }
+
+    @Test
+    void searchesTheTotalDue() throws Exception {
+        MockHttpSession session = loggedIn();
+        TotalDueRequest request = new TotalDueRequest(List.of(10), List.of(-11), "2026-01-01", "2026-01-31", null, null, null);
+        when(totalDue.search(any(), eq(request), eq(1), eq(10))).thenReturn(new PaginatedResponse<>(List.of(
+                new TotalDueRow("Cairo", null, "10-01-2026", "", "Adam Doe", "FB1", 100.124, "EGP", "Flight", "Retail")), 1));
+        mvc.perform(json(post(PATH + "/total-due-report?&size=10&page=1"), TOTAL_DUE).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"branchName\":\"Cairo\",\"agencyName\":null,"
+                        + "\"invoiceDate\":\"10-01-2026\",\"invoiceNumber\":\"\",\"customerName\":\"Adam Doe\","
+                        + "\"bookingReference\":\"FB1\",\"amountPayable\":100.124,\"currency\":\"EGP\","
+                        + "\"productType\":\"Flight\",\"customerType\":\"Retail\"}],\"total\":1}"));
+        mvc.perform(json(post(PATH + "/total-due-report"), "{\"invoiceFromDate\": \"01/01/2026\", \"invoiceToDate\": \"2026-01-31\"}")
+                .session(session)).andExpect(status().isBadRequest());
+        mvc.perform(json(post(PATH + "/total-due-report"), "{\"invoiceToDate\": \"2026-01-31\"}").session(session))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void downloadsTheTotalDue() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(totalDue.excel(any(), any())).thenReturn(new LegacyXls("x", 10));
+        mvc.perform(json(post(PATH + "/download-totalDueReportExcel?size=10&page=1"), TOTAL_DUE).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/vnd.ms-excel"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Total Due Report.xls\""));
+    }
+}
