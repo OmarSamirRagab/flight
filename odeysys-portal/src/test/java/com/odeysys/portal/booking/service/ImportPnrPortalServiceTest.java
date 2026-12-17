@@ -1,8 +1,10 @@
 package com.odeysys.portal.booking.service;
 
+import com.odeysys.common.bookingpayment.model.PaymentMode;
 import com.odeysys.common.error.exception.BadRequestException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.model.BookingAgent;
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.ConfirmedOfferFlags;
 import com.odeysys.common.flight.model.FlightOffer;
@@ -11,16 +13,22 @@ import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.TripType;
 import com.odeysys.common.importpnr.model.ImportPnrSession;
 import com.odeysys.common.importpnr.model.ImportedPnr;
+import com.odeysys.common.importpnr.service.ImportPnrPayService;
 import com.odeysys.common.importpnr.service.ImportPnrService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.BookAndPayRequest;
+import com.odeysys.portal.booking.dto.BookAndPayResponse;
 import com.odeysys.portal.booking.dto.FareConfirmationResponse;
 import com.odeysys.portal.booking.dto.ImportPnrResponse;
+import com.odeysys.portal.booking.dto.PayImportPnrRequest;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
+import com.odeysys.portal.financial.service.PaymentModePolicy;
 import com.odeysys.portal.flight.service.FlightLookupService;
 import com.odeysys.portal.flight.service.FlightSearchPortalService;
 import com.odeysys.portal.flight.service.SearchResponseMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -49,8 +58,12 @@ class ImportPnrPortalServiceTest {
 
     private final ImportPnrService imports = mock(ImportPnrService.class);
     private final FlightLookupService lookups = mock(FlightLookupService.class);
-    private final ImportPnrPortalService service =
-            new ImportPnrPortalService(imports, new SearchResponseMapper(JSON, lookups));
+    private final ImportPnrPayService payments = mock(ImportPnrPayService.class);
+    private final PaymentModePolicy paymentModes = mock(PaymentModePolicy.class);
+    private final BookingPaymentPortalService bookingPayment = mock(BookingPaymentPortalService.class);
+    private final HoldBookingPortalService holdBooking = mock(HoldBookingPortalService.class);
+    private final ImportPnrPortalService service = new ImportPnrPortalService(imports, payments,
+            new SearchResponseMapper(JSON, lookups), paymentModes, bookingPayment, holdBooking);
 
     static ImportPnrSession session(String total, boolean rechecked) {
         LocalDateTime departure = LocalDateTime.of(2027, 1, 10, 8, 0);
@@ -84,9 +97,9 @@ class ImportPnrPortalServiceTest {
     void anAgencyWithoutImportPnrIsRefused() {
         assertThatThrownBy(() -> service.search(NOT_ALLOWED, new SearchPnrRequest("ABC123", 42)))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(401));
-        assertThatThrownBy(() -> service.withToken(NOT_ALLOWED, "T"))
+        assertThatThrownBy(() -> service.pay(NOT_ALLOWED, "T", request(2), "s"))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(401));
-        verifyNoInteractions(imports);
+        verifyNoInteractions(imports, payments);
     }
 
     @Test
@@ -148,10 +161,41 @@ class ImportPnrPortalServiceTest {
     }
 
     @Test
-    void noTokenCanBePaid() {
-        assertThatThrownBy(() -> service.withToken(USER, " "))
+    void payingUsesTheServersChargeAndAnswersTheOrder() {
+        BookingAgent agent = new BookingAgent(7, "AGN1", "A", "BR1", "B", "11", "12", "67", null, 11, 12, "c", "ODY",
+                "n");
+        when(holdBooking.agent(USER)).thenReturn(agent);
+        when(paymentModes.chargePercent(USER, 2, 0.0)).thenReturn(0.0);
+        when(payments.pay(any())).thenReturn(new ImportPnrPayService.Placed("ORD", "REF", "TR", null));
+
+        BookAndPayResponse response = service.pay(USER, " TOK ", request(2), "sess");
+
+        assertThat(response.orderId()).isEqualTo("ORD");
+        assertThat(response.paymentMethodResponse()).isNull();
+        verify(paymentModes).requireAllowed(USER, 2, false);
+        ArgumentCaptor<ImportPnrPayService.Request> request =
+                ArgumentCaptor.forClass(ImportPnrPayService.Request.class);
+        verify(payments).pay(request.capture());
+        assertThat(request.getValue().token()).isEqualTo("TOK");
+        assertThat(request.getValue().mode()).isEqualTo(PaymentMode.WALLET);
+        assertThat(request.getValue().payer().organization()).isEqualTo("AGN1");
+        assertThat(request.getValue().returnUrl()).isNull();
+    }
+
+    @Test
+    void payingNeedsATokenAMethodAnAllowedReturnPageAndAutomaticTicketing() {
+        assertThatThrownBy(() -> service.pay(USER, " ", request(2), "s"))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(400));
-        assertThatThrownBy(() -> service.withToken(USER, "T"))
-                .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(410));
+        assertThatThrownBy(() -> service.pay(USER, "T", null, "s")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.pay(USER, "T", request(1), "s")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.pay(USER, "T", request(16), "s"))
+                .hasMessage(BookingPaymentPortalService.MSG_RETURN_URL);
+        assertThatThrownBy(() -> service.pay(USER, "T", new PayImportPnrRequest(new BookAndPayRequest.PaymentChoice(2,
+                0.0), 1, false, null, null), "s")).hasMessage(ImportPnrPortalService.MSG_TICKETING_TYPE);
+        verifyNoInteractions(payments);
+    }
+
+    private static PayImportPnrRequest request(int mode) {
+        return new PayImportPnrRequest(new BookAndPayRequest.PaymentChoice(mode, 0.0), 0, false, "https://evil", null);
     }
 }

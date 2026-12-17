@@ -128,7 +128,8 @@ public class HoldBookingRepository {
         jdbc.sql("""
                         UPDATE TT_TS_FB_SEGMENT_DETAIL SET SSR_TOTAL_AMOUNT = COALESCE((SELECT i.SSR_AMOUNT
                                 FROM TT_TS_FB_INVOICE_DETAIL i WHERE i.ID = ? AND i.VENDOR_SEQ = 1), 0), AIRLINE_PNR = COALESCE(?, AIRLINE_PNR),
-                            SP_PNR = COALESCE(?, SP_PNR), UNIVERSAL_RECORD_LOCATOR = '', RESERVATION_RECORD_LOCATOR = '',
+                            SP_PNR = COALESCE(?, SP_PNR), UNIVERSAL_RECORD_LOCATOR = COALESCE(UNIVERSAL_RECORD_LOCATOR, ''),
+                            RESERVATION_RECORD_LOCATOR = COALESCE(RESERVATION_RECORD_LOCATOR, ''),
                             BOOKING_STATUS = ?, LAST_MOD_TIME = ?
                         WHERE ID = ?""")
                 .params(flightBookId, pnr, gdsPnr, bookingStatus, now, flightBookId).update();

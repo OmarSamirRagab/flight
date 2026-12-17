@@ -2,6 +2,7 @@ package com.odeysys.gds.galileo.importpnr;
 
 import com.odeysys.common.connector.ImportPnrConnector;
 import com.odeysys.common.flight.model.SupplierAccount;
+import com.odeysys.common.flight.model.TicketOutcome;
 import com.odeysys.common.importpnr.model.ImportedPnr;
 import com.odeysys.gds.galileo.GalileoSoap;
 import com.odeysys.gds.galileo.importpnr.GalileoUapi.Reply;
@@ -15,7 +16,8 @@ import java.util.Optional;
 
 /**
  * Import PNR of the supplier "Galileo" over the Travelport Universal API: port of legacy
- * {@code GalileoConnector.getImportPNRRetrieveResult} and {@code getPricingOfSelectedSegmentAfterImportPNR}. The PNR is
+ * {@code GalileoConnector.getImportPNRRetrieveResult}, {@code getPricingOfSelectedSegmentAfterImportPNR} and
+ * {@code issueTicketForSelectedSegmentAfterImportPNR}. The PNR is
  * priced and ticketed with the PCC it is read with.
  */
 @Slf4j
@@ -29,6 +31,7 @@ public class GalileoImportPnrConnector implements ImportPnrConnector {
     static final String MSG_PRICING_NO_RESPONSE = "The fare could not be checked with Galileo, please try again.";
 
     private final GalileoUapi uapi;
+    private final GalileoPnrTicketing ticketing;
     private final JsonMapper jsonMapper;
 
     @Override
@@ -87,6 +90,15 @@ public class GalileoImportPnrConnector implements ImportPnrConnector {
                 }
             }
         };
+    }
+
+    @Override
+    public TicketOutcome issue(SupplierAccount account, TicketOrder order) {
+        if (!complete(account)) {
+            return TicketOutcome.failed("ERR", MSG_PRICING_NO_RESPONSE);
+        }
+        return ticketing.issue(account, jsonMapper.readValue(order.pnr().state(), GalileoPnr.class),
+                jsonMapper.readValue(order.pricingState(), PricedFare.Solution.class), order.remarks());
     }
 
     static String importRequest(SupplierAccount account, String pnr) {

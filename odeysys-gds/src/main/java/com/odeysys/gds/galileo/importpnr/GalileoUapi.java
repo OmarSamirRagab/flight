@@ -1,5 +1,7 @@
 package com.odeysys.gds.galileo.importpnr;
 
+import com.odeysys.common.bookingdetails.client.CallFailure;
+import com.odeysys.common.bookingdetails.client.SupplierAnswer;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.gds.galileo.GalileoSoap;
 import lombok.RequiredArgsConstructor;
@@ -36,8 +38,8 @@ class GalileoUapi {
         /** Galileo refused the request. */
         record Fault(String text) implements Reply {}
 
-        /** Nothing readable came back: the request may have been executed. */
-        record NoAnswer(String reason) implements Reply {}
+        /** Nothing readable came back. @param mayHaveRun false when Galileo certainly did not execute the request */
+        record NoAnswer(String reason, boolean mayHaveRun) implements Reply {}
     }
 
     /** @return the names of the missing credential fields */
@@ -60,20 +62,25 @@ class GalileoUapi {
             // A SOAP fault comes with HTTP 500.
             body = e.getResponseBodyAsByteArray();
             if (GalileoSoap.parse(body).flatMap(GalileoSoap::fault).isEmpty()) {
-                return new Reply.NoAnswer("HTTP " + e.getStatusCode().value());
+                return noAnswer(e.getStatusCode().value(), e);
             }
         } catch (RestClientException e) {
-            return new Reply.NoAnswer(String.valueOf(e.getMessage()));
+            return noAnswer(0, e);
         }
         Optional<Document> document = GalileoSoap.parse(body);
         if (document.isEmpty()) {
-            return new Reply.NoAnswer("unreadable answer");
+            return new Reply.NoAnswer("unreadable answer", true);
         }
         Optional<String> fault = GalileoSoap.fault(document.get());
         // A refused change names the command that failed, which says more than the fault itself.
         return fault.<Reply>map(text -> new Reply.Fault(GalileoSoap.first(document.get(), "UniversalModifyCommandError")
                 .map(Element::getTextContent).map(String::trim).filter(t -> !t.isEmpty()).orElse(text)))
                 .orElseGet(() -> new Reply.Answer(document.get()));
+    }
+
+    private static Reply noAnswer(int status, RestClientException e) {
+        return new Reply.NoAnswer(status == 0 ? String.valueOf(e.getMessage()) : "HTTP " + status,
+                !(CallFailure.classify(status, false, null, e) instanceof SupplierAnswer.Refused));
     }
 
     /** The attributes every request starts with. */

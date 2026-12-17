@@ -41,8 +41,12 @@ class GalileoImportPnrConnectorTest {
     private static final PriceRequest REQUEST = new PriceRequest("EGP", new BigDecimal("50"), null);
 
     private final GalileoSoap soap = mock(GalileoSoap.class);
-    private final GalileoImportPnrConnector connector = new GalileoImportPnrConnector(new GalileoUapi(soap),
-            JsonMapper.builder().build());
+    private final GalileoImportPnrConnector connector = connector(soap);
+
+    private static GalileoImportPnrConnector connector(GalileoSoap soap) {
+        GalileoUapi uapi = new GalileoUapi(soap);
+        return new GalileoImportPnrConnector(uapi, new GalileoPnrTicketing(uapi, 0), JsonMapper.builder().build());
+    }
 
     static String resource(String name) {
         try (InputStream in = GalileoImportPnrConnectorTest.class.getResourceAsStream("/galileo/" + name)) {
@@ -137,8 +141,7 @@ class GalileoImportPnrConnectorTest {
         assertThat(connector.retrieve(ACCOUNT, "X")).isEqualTo(new Retrieval.Failed("RECORD LOCATOR NOT FOUND"));
         GalileoSoap down = mock(GalileoSoap.class);
         when(down.post(any(), any(), any())).thenThrow(new ResourceAccessException("timeout"));
-        assertThat(new GalileoImportPnrConnector(new GalileoUapi(down), JsonMapper.builder().build())
-                .retrieve(ACCOUNT, "X")).isEqualTo(new Retrieval.Failed(GalileoImportPnrConnector.MSG_NO_RESPONSE));
+        assertThat(connector(down).retrieve(ACCOUNT, "X")).isEqualTo(new Retrieval.Failed(GalileoImportPnrConnector.MSG_NO_RESPONSE));
     }
 
     @Test

@@ -8,6 +8,8 @@ import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.BookAndPayRequest;
+import com.odeysys.portal.booking.dto.PayImportPnrRequest;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
 import com.odeysys.portal.booking.service.ImportPnrPortalService;
 import com.odeysys.portal.config.SecurityConfig;
@@ -83,11 +85,13 @@ class ImportPnrControllerWebTest {
     @Test
     void pricingAndPayingReadTheFrontendTokenHeaders() throws Exception {
         when(service.pricing(any(), eq("PT"), eq(0))).thenThrow(ConfirmedFlightLoader.gone());
-        when(service.withToken(any(), eq("FT"))).thenThrow(ConfirmedFlightLoader.gone());
+        when(service.pay(any(), eq("FT"), eq(new PayImportPnrRequest(new BookAndPayRequest.PaymentChoice(2, 0.0), 0, false,
+                null, null)), any())).thenThrow(ConfirmedFlightLoader.gone());
         mvc.perform(post("/v2/booking/import-pnr-pricing?ticketingType=0").session(session).header("token", "PT")
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isGone());
         mvc.perform(post("/v2/booking/pay-import-pnr").session(session).header("FlightToken", "FT")
-                .contentType(MediaType.APPLICATION_JSON).content("{\"ticketingType\":1}")).andExpect(status().isGone());
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ticketingType\":0,\"paymentMethod\":{\"id\":2,\"paymentMethod\":\"Wallet\","
+                        + "\"surCharge\":0}}")).andExpect(status().isGone());
     }
 
     @Nested

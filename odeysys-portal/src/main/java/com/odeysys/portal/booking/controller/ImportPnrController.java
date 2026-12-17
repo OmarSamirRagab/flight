@@ -1,10 +1,13 @@
 package com.odeysys.portal.booking.controller;
 
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.BookAndPayResponse;
 import com.odeysys.portal.booking.dto.FareConfirmationResponse;
 import com.odeysys.portal.booking.dto.ImportPnrResponse;
+import com.odeysys.portal.booking.dto.PayImportPnrRequest;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
 import com.odeysys.portal.booking.service.ImportPnrPortalService;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -42,8 +45,9 @@ public class ImportPnrController {
     }
 
     @PostMapping("/pay-import-pnr")
-    public Void pay(@AuthenticationPrincipal PortalSessionUser user,
-                    @RequestHeader(value = "FlightToken", required = false) String token) {
-        return service.withToken(user, token);
+    public BookAndPayResponse pay(@AuthenticationPrincipal PortalSessionUser user,
+                                  @RequestHeader(value = "FlightToken", required = false) String token,
+                                  @RequestBody(required = false) PayImportPnrRequest request, HttpSession session) {
+        return service.pay(user, token, request, session.getId());
     }
 }

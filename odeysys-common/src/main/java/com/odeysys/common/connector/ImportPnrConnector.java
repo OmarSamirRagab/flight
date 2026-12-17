@@ -2,12 +2,13 @@ package com.odeysys.common.connector;
 
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.SupplierAccount;
+import com.odeysys.common.flight.model.TicketOutcome;
 import com.odeysys.common.importpnr.model.ImportedPnr;
 
 import java.math.BigDecimal;
 import java.util.List;
 
-/** Imports a PNR that was created outside this system: reads it and prices its flights. */
+/** Imports a PNR that was created outside this system: reads it, prices its flights and tickets it. */
 public interface ImportPnrConnector extends SupplierConnector {
 
     /** Read-only: the PNR must not be changed at the supplier. */
@@ -19,6 +20,21 @@ public interface ImportPnrConnector extends SupplierConnector {
      * @param request what the price is compared with and converted to
      */
     Pricing price(SupplierAccount account, ImportedPnr pnr, PriceRequest request);
+
+    /**
+     * Tickets the PNR at the price it was last priced at. Called once, after the payment is secured; never retried.
+     *
+     * @return booked with one ticket per passenger ({@code passengerNo} is the position, from 1, in
+     * {@link ImportedPnr#passengers}); failed only when it is certain that no ticket exists, also when the PNR or its
+     * price changed; anything else is unknown
+     */
+    TicketOutcome issue(SupplierAccount account, TicketOrder order);
+
+    /** @param pricingState {@link Pricing.Priced#state} of the price that is being paid */
+    record TicketOrder(ImportedPnr pnr, String pricingState, Remarks remarks) {}
+
+    /** What the PNR should say about its sale; only {@code bookingRef} is always there. */
+    record Remarks(String bookingRef, String agencyCode, String agencyName, String agencyPhone) {}
 
     sealed interface Retrieval {
 

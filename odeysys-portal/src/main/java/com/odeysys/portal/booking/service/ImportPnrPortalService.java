@@ -1,17 +1,23 @@
 package com.odeysys.portal.booking.service;
 
+import com.odeysys.common.bookingpayment.model.Payer;
+import com.odeysys.common.bookingpayment.model.PaymentMode;
 import com.odeysys.common.error.exception.BadRequestException;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.model.BookingAgent;
 import com.odeysys.common.flight.model.TripType;
-import com.odeysys.common.flight.service.ConfirmedFlightLoader;
 import com.odeysys.common.importpnr.model.ImportPnrSession;
 import com.odeysys.common.importpnr.model.ImportedPnr;
+import com.odeysys.common.importpnr.service.ImportPnrPayService;
 import com.odeysys.common.importpnr.service.ImportPnrService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.BookAndPayResponse;
 import com.odeysys.portal.booking.dto.FareConfirmationResponse;
 import com.odeysys.portal.booking.dto.ImportPnrResponse;
+import com.odeysys.portal.booking.dto.PayImportPnrRequest;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
+import com.odeysys.portal.financial.service.PaymentModePolicy;
 import com.odeysys.portal.flight.dto.Money;
 import com.odeysys.portal.flight.dto.OffersResponse;
 import com.odeysys.portal.flight.service.FlightSearchPortalService;
@@ -44,7 +50,11 @@ public class ImportPnrPortalService {
     private static final Set<String> TITLES = Set.of("MR", "MRS", "MS", "MISS", "MSTR", "INFANT");
 
     private final ImportPnrService imports;
+    private final ImportPnrPayService payments;
     private final SearchResponseMapper responseMapper;
+    private final PaymentModePolicy paymentModes;
+    private final BookingPaymentPortalService bookingPayment;
+    private final HoldBookingPortalService holdBooking;
 
     public ImportPnrResponse search(PortalSessionUser user, SearchPnrRequest request) {
         allowed(user);
@@ -79,11 +89,31 @@ public class ImportPnrPortalService {
                 change == 0 ? null : offers(user, recheck.session()), null, checked);
     }
 
-    /** Paying is not ported yet. */
-    public Void withToken(PortalSessionUser user, String token) {
+    /** Legacy {@code payImport}: charges the agency or opens the bank page, and has the PNR ticketed. */
+    public BookAndPayResponse pay(PortalSessionUser user, String token, PayImportPnrRequest request,
+                                  String sessionId) {
         allowed(user);
-        token(token);
-        throw ConfirmedFlightLoader.gone();
+        String checked = token(token);
+        if (request == null) {
+            throw new BadRequestException(BookingPaymentPortalService.MSG_METHOD_REQUIRED);
+        }
+        automatic(request.ticketingType());
+        PaymentMode mode = BookingPaymentPortalService.mode(request.paymentMethod());
+        paymentModes.requireAllowed(user, mode.id(), false);
+        Double shown = request.paymentMethod().surCharge();
+        double percent = paymentModes.chargePercent(user, mode.id(), shown == null ? Double.valueOf(0) : shown);
+        boolean redirect = mode == PaymentMode.CREDIT_AGRICOLE;
+        if (redirect && !bookingPayment.allowedRedirect(request.returnUrl())) {
+            throw LegacyApiException.badRequest(BookingPaymentPortalService.MSG_RETURN_URL);
+        }
+        BookingAgent agent = holdBooking.agent(user);
+        Payer payer = BookingPaymentPortalService.payer(user, agent, sessionId);
+        ImportPnrPayService.Placed placed = payments.pay(new ImportPnrPayService.Request(checked, agent, payer, mode,
+                BigDecimal.valueOf(percent), request.sendBookingConfirmationEmail(),
+                redirect ? request.returnUrl().trim() : null,
+                redirect && bookingPayment.allowedRedirect(request.cancelUrl()) ? request.cancelUrl().trim() : null));
+        return BookingPaymentPortalService.response(placed.orderId(), placed.bookingRef(), placed.transactionId(),
+                payer.currency(), mode, placed.session());
     }
 
     private static String token(String token) {

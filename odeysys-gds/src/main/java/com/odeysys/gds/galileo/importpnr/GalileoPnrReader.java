@@ -99,6 +99,10 @@ final class GalileoPnrReader {
     }
 
     /** A ticket of a fare the record still stores, or one that names no fare. */
+    static boolean ticketed(Document document, GalileoPnr pnr) {
+        return first(document, "AirReservation").filter(reservation -> ticketed(reservation, pnr)).isPresent();
+    }
+
     private static boolean ticketed(Element reservation, GalileoPnr pnr) {
         Set<String> stored = pnr.fares().stream().map(StoredFare::key).collect(Collectors.toSet());
         return children(reservation, "DocumentInfo").stream().flatMap(d -> children(d, "TicketInfo").stream())
@@ -216,6 +220,12 @@ final class GalileoPnrReader {
         String word = first.substring(space + 1);
         return space > 0 && TITLES.contains(word.toUpperCase(Locale.ROOT))
                 ? new Name(word, first.substring(0, space).trim(), last) : new Name("", first, last);
+    }
+
+    /** "DOE/JOHN", without the title. */
+    static String fullName(Element traveler) {
+        Name name = name(traveler);
+        return (name.last() + '/' + name.first()).toUpperCase(Locale.ROOT);
     }
 
     private static List<String> ssr(Element traveler, String type) {
