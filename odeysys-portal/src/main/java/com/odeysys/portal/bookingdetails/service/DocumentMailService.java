@@ -13,7 +13,7 @@ import com.odeysys.common.messaging.service.MailService;
 import com.odeysys.common.otp.service.ContactFormats;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.PortalProperties;
-import com.odeysys.portal.file.service.FileStore;
+import com.odeysys.common.file.FileStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

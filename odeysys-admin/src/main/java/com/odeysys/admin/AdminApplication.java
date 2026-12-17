@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
         "com.odeysys.admin",
         "com.odeysys.common.config",
         "com.odeysys.common.error",
+        "com.odeysys.common.file",
         "com.odeysys.common.jdbc",
         "com.odeysys.common.json",
         "com.odeysys.common.messaging",

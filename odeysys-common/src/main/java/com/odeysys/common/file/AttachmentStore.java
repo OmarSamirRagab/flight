@@ -1,8 +1,6 @@
-package com.odeysys.portal.file.service;
+package com.odeysys.common.file;
 
 import com.odeysys.common.error.legacy.LegacyApiException;
-import com.odeysys.portal.config.PortalProperties;
-import com.odeysys.portal.file.repository.FileMetadataRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -10,10 +8,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -21,7 +19,8 @@ import java.util.regex.Pattern;
  * {@code POST /v2/file/upload} or the path of an already stored file (forms send back what they loaded). Port of
  * legacy {@code FileService.getMultipartFile} + {@code CommonUtil.uploadProductCommonNew}: the file is copied to
  * {@code <root><storePath><kind>/<yyyy>/<MM>/<ownerId>/<original name>} and that path (without root) is returned for
- * the database, so files stored by legacy and by this app stay interchangeable.
+ * the database, so files stored by legacy and by this app stay interchangeable. A different file that already has the
+ * name is kept: the new one gets a suffix (legacy replaced it).
  */
 @Service
 @RequiredArgsConstructor
@@ -33,7 +32,7 @@ public class AttachmentStore {
             "js", "mjs", "jsp", "jspx", "php", "asp", "aspx", "xml", "xsl", "exe", "bat", "cmd", "sh", "ps1", "jar",
             "war", "class", "dll", "msi", "hta", "vbs", "swf");
 
-    private final PortalProperties properties;
+    private final FileLocations locations;
     private final FileMetadataRepository fileMetadata;
     private final FileStore fileStore;
 
@@ -45,30 +44,47 @@ public class AttachmentStore {
             throw LegacyApiException.badRequest("File type is not allowed");
         }
         LocalDate today = LocalDate.now();
-        String resourceDir = properties.files().storePath() + kind + "/" + today.getYear() + "/"
+        String resourceDir = locations.storePath() + kind + "/" + today.getYear() + "/"
                 + String.format("%02d", today.getMonthValue()) + "/" + ownerId + "/";
         try {
-            Path root = Paths.get(properties.files().root()).toAbsolutePath().normalize();
+            Path root = Paths.get(locations.root()).toAbsolutePath().normalize();
             Path dir = root.resolve(stripLeadingSlash(resourceDir)).normalize();
             if (!dir.startsWith(root)) {
                 throw LegacyApiException.badRequest("File not found at path: " + uuidOrPath);
             }
             Files.createDirectories(dir);
             Path target = dir.resolve(source.originalName()).normalize();
-            if (!target.equals(source.file())) {
-                Files.copy(source.file(), target, StandardCopyOption.REPLACE_EXISTING);
+            if (!Files.exists(target) || !Files.isSameFile(target, source.file())) {
+                target = Files.exists(target) ? dir.resolve(withSuffix(source.originalName())) : target;
+                Files.copy(source.file(), target);
             }
+            return resourceDir + target.getFileName();
         } catch (IOException e) {
             throw LegacyApiException.serverError("Failed to store file");
         }
-        return resourceDir + source.originalName();
+    }
+
+    /** Whether the reference has the form of an upload's uuid, rather than a path. */
+    public static boolean isUpload(String uuidOrPath) {
+        return uuidOrPath != null && UUID_PATTERN.matcher(uuidOrPath).matches();
+    }
+
+    /** Name the referenced file was uploaded with. */
+    public String originalName(String uuidOrPath) {
+        return locate(uuidOrPath).originalName();
+    }
+
+    private static String withSuffix(String name) {
+        String suffix = "-" + UUID.randomUUID().toString().substring(0, 8);
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? name + suffix : name.substring(0, dot) + suffix + name.substring(dot);
     }
 
     private record Source(Path file, String originalName) {
     }
 
     private Source locate(String uuidOrPath) {
-        if (uuidOrPath != null && UUID_PATTERN.matcher(uuidOrPath).matches()) {
+        if (isUpload(uuidOrPath)) {
             String originalName = fileMetadata.findOriginalFileName(uuidOrPath);
             if (originalName == null || originalName.isBlank()) {
                 throw LegacyApiException.badRequest("Original file name not found for UUID: " + uuidOrPath);
@@ -77,7 +93,7 @@ public class AttachmentStore {
             if (extension.isBlank()) {
                 throw LegacyApiException.badRequest("File does not have a valid extension.");
             }
-            Path file = Paths.get(properties.files().uploadDir()).resolve(uuidOrPath + "." + extension);
+            Path file = Paths.get(locations.uploadDir()).resolve(uuidOrPath + "." + extension);
             if (!Files.isRegularFile(file)) {
                 throw LegacyApiException.badRequest("File not found for UUID: " + uuidOrPath);
             }

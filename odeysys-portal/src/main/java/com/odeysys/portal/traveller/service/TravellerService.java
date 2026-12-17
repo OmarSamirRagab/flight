@@ -5,7 +5,7 @@ import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.web.PaginatedResponse;
 import com.odeysys.portal.auth.model.AgentRoles;
 import com.odeysys.portal.auth.model.PortalSessionUser;
-import com.odeysys.portal.file.service.AttachmentStore;
+import com.odeysys.common.file.AttachmentStore;
 import com.odeysys.portal.lookup.model.Country;
 import com.odeysys.portal.lookup.service.CountryNames;
 import com.odeysys.portal.traveller.dto.IqamaDetails;

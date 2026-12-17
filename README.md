@@ -158,11 +158,13 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Drop-downs of the staff pages | `GET /Admin2/lookup/userTypeList`, `GET /Admin2/lookup/userRoles`, `GET /Admin2/operatingCountry`, `GET /Master2/Branch/lookup/branches`, `POST /Master2/Branch/operatingCountry` |
 | User lock (`/Admin2/UserLockManager`) | `GET checkStatus?id`, `PATCH unlockUser?id` (staff and agents) |
 | Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
-| Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`; adding and changing an agency is not ported yet |
+| Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
+| Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
-origins) as the portal, plus `ADMIN_FRONTEND_URL` (reset links and e-mail images); see
+origins) as the portal, plus `ADMIN_FRONTEND_URL` (reset links and e-mail images) and the
+portal's `FILES_ROOT` and `FILES_UPLOAD_DIR` (both required; agency files go to `<FILES_ROOT>/fstore/org/`); see
 `odeysys-admin/src/main/resources/application.yml`.
 
 Differences from legacy: a refused login is 401 and an expired password 403 with the `ApiError` body (as legacy
@@ -210,6 +212,20 @@ the agency, its owner's login, the default classification "C" and both audit log
 it; an agency that already has a classification keeps it (legacy added "C" beside it). `GET {id}` is 404 for an unknown
 agency (legacy 200 with every field null) and only reads: auto-reissue accounts that are no longer valid are left out
 (legacy also deleted them); payment options, contacts and accounts come in their stored order.
+Adding and changing an agency: missing required fields are 400 "Please Complete The Required Input Fields" (legacy 500),
+so are negative limits; the branch must be one of the user's; a name the branch already has is 409 (on a change only when
+the name or branch changed: old data has duplicates). A new agency is always pending and closed. On a change
+`approvalStatus` must be 0, 1 or 2; 0 closes the agency until it is approved again, 2 sends the rejection e-mail, 1 sends
+none (as legacy). The owner's login name follows a changed e-mail (legacy kept the old one, so the owner was no longer
+found); only a super admin can change it (403), a taken one is 409. All tables are one transaction that locks the wallet;
+balances are worked out as in legacy. The second request with the same `Idempotency-Key` within a minute is 400.
+Columns that are not on the form keep their values, but PCCs per airline or route are removed by a change, as in legacy.
+Latitude and longitude are not looked up. Files: only uploads, or paths the agency already has; documents pdf, doc, docx,
+webp, jpg, jpeg, png, logos gif, png, jpg, jpeg, webp; `TT_ORG_DOCUMENTS.NAME` is the file name (legacy: the month). A
+supplier without a description is kept (legacy dropped it). The search-limit flag counts for a new agency too (legacy
+always stored 1); legacy's Redis copy of the limits is not refreshed here, only by its own scheduler. The audit rows leave
+out the bank accounts, and the copies of the two e-mails to a new owner have the password masked.
+Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment

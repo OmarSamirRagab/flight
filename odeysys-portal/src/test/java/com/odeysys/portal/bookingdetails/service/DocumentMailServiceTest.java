@@ -13,8 +13,9 @@ import com.odeysys.common.messaging.repository.MailNotificationRepository;
 import com.odeysys.common.messaging.service.MailService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.PortalProperties;
-import com.odeysys.portal.file.repository.FileMetadataRepository;
-import com.odeysys.portal.file.service.FileStore;
+import com.odeysys.common.file.FileMetadataRepository;
+import com.odeysys.common.file.FileLocations;
+import com.odeysys.common.file.FileStore;
 import com.odeysys.portal.bookingdetails.service.DocumentMailService.DocumentMail;
 import com.odeysys.portal.bookingdetails.service.DocumentMailService.VoucherMail;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +56,7 @@ class DocumentMailServiceTest {
     void setUp() throws IOException {
         PortalProperties properties = new PortalProperties("", "https://portal.example", null,
                 new PortalProperties.Files(root.toString(), null, null));
-        service = new DocumentMailService(bookings, contacts, new FileStore(properties,
+        service = new DocumentMailService(bookings, contacts, new FileStore(new FileLocations(root.toString(), null, null),
                 mock(FileMetadataRepository.class)), new MailService(messaging, mock(MailNotificationRepository.class)),
                 properties);
         file("fstore/uploads/a.pdf");

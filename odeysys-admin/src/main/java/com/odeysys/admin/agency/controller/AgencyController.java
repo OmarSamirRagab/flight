@@ -6,31 +6,37 @@ import com.odeysys.admin.agency.dto.AgencyApprovalResult;
 import com.odeysys.admin.agency.dto.AgencyDetails;
 import com.odeysys.admin.agency.dto.AgencyNameAndCode;
 import com.odeysys.admin.agency.dto.AgencyOption;
+import com.odeysys.admin.agency.dto.AgencyRequest;
 import com.odeysys.admin.agency.dto.AgencyRow;
 import com.odeysys.admin.agency.dto.AgencySearchRequest;
 import com.odeysys.admin.agency.dto.AgencyStaffOption;
 import com.odeysys.admin.agency.dto.AgencyStaffRequest;
 import com.odeysys.admin.agency.service.AgencyApprovalService;
 import com.odeysys.admin.agency.service.AgencyDetailsService;
+import com.odeysys.admin.agency.service.AgencyFormService;
 import com.odeysys.admin.agency.service.AgencyService;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.common.dto.IdName;
 import com.odeysys.common.web.PaginatedResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Agencies; same paths and bodies as legacy {@code AgencyControllerV2}. Adding and changing one is not ported yet. */
+/** Agencies; same paths and bodies as legacy {@code AgencyControllerV2}. */
 @RestController
 @RequestMapping("/Admin2/agency")
 @RequiredArgsConstructor
@@ -39,6 +45,7 @@ public class AgencyController {
     private final AgencyService agencyService;
     private final AgencyDetailsService detailsService;
     private final AgencyApprovalService approvalService;
+    private final AgencyFormService formService;
 
     /** {@code sorted=SortByName} sorts by name, anything else by last change. */
     @PostMapping("/search")
@@ -48,6 +55,22 @@ public class AgencyController {
                                                @RequestParam(required = false) Integer size,
                                                @RequestParam(required = false) String sorted) {
         return agencyService.search(user, request, page, size, sorted);
+    }
+
+    /** The {@code Idempotency-Key} stops a double click from adding the agency twice. */
+    @PostMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void add(@AuthenticationPrincipal AdminSessionUser user, @RequestBody AgencyRequest request,
+                    @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        formService.add(user, request, idempotencyKey);
+    }
+
+    /** Saves the whole form; with {@code approvalStatus} 1 or 2 it also approves or rejects the agency. */
+    @PutMapping("/{agencyId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void update(@AuthenticationPrincipal AdminSessionUser user, @PathVariable int agencyId,
+                       @RequestBody AgencyRequest request) {
+        formService.update(user, agencyId, request);
     }
 
     /** {@code agencyId} is the agency's group. */

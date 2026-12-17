@@ -6,11 +6,13 @@ import com.odeysys.admin.agency.dto.AgencyApprovalRequest;
 import com.odeysys.admin.agency.dto.AgencyApprovalResult;
 import com.odeysys.admin.agency.dto.AgencyNameAndCode;
 import com.odeysys.admin.agency.dto.AgencyOption;
+import com.odeysys.admin.agency.dto.AgencyRequest;
 import com.odeysys.admin.agency.dto.AgencyRow;
 import com.odeysys.admin.agency.dto.AgencySearchRequest;
 import com.odeysys.admin.agency.dto.AgencyStaffOption;
 import com.odeysys.admin.agency.service.AgencyApprovalService;
 import com.odeysys.admin.agency.service.AgencyDetailsService;
+import com.odeysys.admin.agency.service.AgencyFormService;
 import com.odeysys.admin.agency.service.AgencyService;
 import com.odeysys.admin.agent.controller.AgentController;
 import com.odeysys.admin.agent.dto.AgentContact;
@@ -20,15 +22,18 @@ import com.odeysys.admin.agent.service.AgentService;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.common.dto.IdName;
 import com.odeysys.admin.config.SecurityConfig;
+import com.odeysys.admin.file.controller.FileController;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.common.error.exception.NotFoundException;
+import com.odeysys.common.file.FileStore;
 import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
 import com.odeysys.common.web.PaginatedResponse;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -38,9 +43,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -49,14 +56,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The calls exactly as the agent pages of the frontend send them. */
-@WebMvcTest(controllers = {AgentController.class, AgencyController.class}, properties = {
+@WebMvcTest(controllers = {AgentController.class, AgencyController.class, FileController.class}, properties = {
         "odeysys.web.allowed-origins=https://admin.example",
         "odeysys.web.correlation-header=X-Correlation-Id",
         "odeysys.security.login-attempts.max-attempts=5",
@@ -85,6 +94,12 @@ class AgentWebTest {
     private AgencyDetailsService detailsService;
 
     @MockitoBean
+    private AgencyFormService formService;
+
+    @MockitoBean
+    private FileStore files;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -103,6 +118,10 @@ class AgentWebTest {
         mvc.perform(patch("/userManagement2/agent/1")).andExpect(status().isTemporaryRedirect());
         mvc.perform(patch("/userManagement2/agent/1/status")).andExpect(status().isTemporaryRedirect());
         mvc.perform(post("/Admin2/agency/search")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(post("/Admin2/agency/")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(put("/Admin2/agency/7")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(multipart("/file/upload")).andExpect(status().isTemporaryRedirect());
+        mvc.perform(get("/download?url=/fstore/org/a.pdf")).andExpect(status().isTemporaryRedirect());
         mvc.perform(post("/Admin2/agency/by-branch")).andExpect(status().isTemporaryRedirect());
         mvc.perform(patch("/Admin2/agency/approveOrReject")).andExpect(status().isTemporaryRedirect());
     }
@@ -196,6 +215,37 @@ class AgentWebTest {
         mvc.perform(get("/Admin2/agency/7")).andExpect(status().isTemporaryRedirect());
         mvc.perform(get("/Admin2/agency/7").session(loggedIn())).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Agency with id 7 not found."));
+    }
+
+    @Test
+    void agencyForm() throws Exception {
+        MockHttpSession session = loggedIn();
+        String json = "{\"name\":\"Nile\",\"branchId\":3,\"iata\":null,\"transferPnrOption\":null,\"checked\":true,"
+                + "\"documents\":[{\"docId\":\"x\",\"startDate\":\"2026-01-31\",\"endDate\":null}]}";
+        mvc.perform(post("/Admin2/agency/").session(session).header("Idempotency-Key", "k1")
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        ArgumentCaptor<AgencyRequest> sent = ArgumentCaptor.forClass(AgencyRequest.class);
+        verify(formService).add(any(), sent.capture(), eq("k1"));
+        assertThat(sent.getValue().name()).isEqualTo("Nile");
+        assertThat(sent.getValue().documents()).containsExactly(new AgencyRequest.Document("x", LocalDate.of(2026, 1, 31), null));
+
+        mvc.perform(put("/Admin2/agency/7").session(session).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isNoContent());
+        verify(formService).update(any(), eq(7), eq(sent.getValue()));
+        doThrow(new ConflictException("taken")).when(formService).update(any(), eq(8), any());
+        mvc.perform(put("/Admin2/agency/8").session(session).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("taken"));
+    }
+
+    @Test
+    void files() throws Exception {
+        when(files.upload(any())).thenReturn("the-uuid");
+        mvc.perform(multipart("/file/upload").file("file", new byte[]{1}).session(loggedIn())).andExpect(status().isOk())
+                .andExpect(content().string("{\"uuid\":\"the-uuid\"}"));
+        when(files.find("/fstore/no.pdf")).thenReturn(Optional.empty());
+        when(files.fallback("/fstore/not-found.jpg")).thenReturn(Optional.empty());
+        mvc.perform(get("/download?url=/fstore/no.pdf").session(loggedIn())).andExpect(status().isOk());
     }
 
     @Test

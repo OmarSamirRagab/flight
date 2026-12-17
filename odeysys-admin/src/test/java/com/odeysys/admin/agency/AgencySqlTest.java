@@ -125,7 +125,7 @@ class AgencySqlTest {
         approvals = new AgencyApprovalService(repository, approvalRepository,
                 new AuditLog(jdbc, JsonMapper.builder().build()),
                 new AgencyMailer(mail, new AdminProperties("https://admin.example",
-                        new AdminProperties.Mail("from@x.com", "19359", "info@x.com")), approvalRepository),
+                        new AdminProperties.Mail("from@x.com", "19359", "info@x.com"), null), approvalRepository),
                 new TransactionTemplate(new DataSourceTransactionManager(database)));
     }
 

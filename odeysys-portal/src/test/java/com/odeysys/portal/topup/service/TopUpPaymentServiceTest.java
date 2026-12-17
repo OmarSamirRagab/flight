@@ -5,7 +5,7 @@ import com.odeysys.common.messaging.service.MailService;
 import com.odeysys.common.settings.service.SystemSettingService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.PortalProperties;
-import com.odeysys.portal.file.service.AttachmentStore;
+import com.odeysys.common.file.AttachmentStore;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.portal.financial.enums.PaymentErrorCode;
 import com.odeysys.portal.financial.service.PaymentModePolicy;

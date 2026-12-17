@@ -3,7 +3,7 @@ package com.odeysys.portal.setting.account.service;
 import com.odeysys.common.settings.service.SystemSettingService;
 import com.odeysys.portal.auth.model.AgentRoles;
 import com.odeysys.portal.auth.model.PortalSessionUser;
-import com.odeysys.portal.file.service.AttachmentStore;
+import com.odeysys.common.file.AttachmentStore;
 import com.odeysys.portal.setting.account.dto.AgencyDetails;
 import com.odeysys.portal.setting.account.dto.Message;
 import com.odeysys.portal.setting.account.dto.PassCode;

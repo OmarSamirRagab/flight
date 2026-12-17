@@ -1,8 +1,6 @@
-package com.odeysys.portal.file.service;
+package com.odeysys.common.file;
 
 import com.odeysys.common.error.legacy.LegacyApiException;
-import com.odeysys.portal.config.PortalProperties;
-import com.odeysys.portal.file.repository.FileMetadataRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -45,7 +43,7 @@ public class FileStore {
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/gif", "image/webp",
             "image/bmp", "image/x-icon", "image/vnd.microsoft.icon");
 
-    private final PortalProperties properties;
+    private final FileLocations locations;
     private final FileMetadataRepository fileMetadata;
 
     /** A file to send back. */
@@ -83,7 +81,7 @@ public class FileStore {
             return Optional.empty();
         }
         try {
-            Path root = Paths.get(properties.files().root()).toAbsolutePath().normalize();
+            Path root = Paths.get(locations.root()).toAbsolutePath().normalize();
             Path allowed = root.resolve(Paths.get("", allowedDir)).normalize();
             String relative = url.startsWith("/") ? url.substring(1) : url;
             Path file = root.resolve(relative).normalize();
@@ -121,7 +119,7 @@ public class FileStore {
         }
         String uuid = UUID.randomUUID().toString();
         try {
-            Path dir = Paths.get(properties.files().uploadDir());
+            Path dir = Paths.get(locations.uploadDir());
             Files.createDirectories(dir);
             try (InputStream in = file.getInputStream()) {
                 Files.copy(in, dir.resolve(uuid + "." + extension), StandardCopyOption.REPLACE_EXISTING);

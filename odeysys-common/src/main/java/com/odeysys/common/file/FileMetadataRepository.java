@@ -1,4 +1,4 @@
-package com.odeysys.portal.file.repository;
+package com.odeysys.common.file;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;

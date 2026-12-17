@@ -139,7 +139,7 @@ class StaffSqlTest {
         mail = spy(new MailService(null, new MailNotificationRepository(jdbc)));
         doReturn(true).when(mail).sendHtml(any(), any(), any());
         AdminProperties properties = new AdminProperties("https://admin.example",
-                new AdminProperties.Mail("noreply@example.com", "", ""));
+                new AdminProperties.Mail("noreply@example.com", "", ""), null);
         service = new StaffService(new StaffRepository(jdbc), passwordEncoder, passwordHistory,
                 new AuditLog(jdbc, JsonMapper.builder().build()), new StaffMailer(mail, properties),
                 new TransactionTemplate(new DataSourceTransactionManager(database)));

@@ -15,8 +15,11 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuditLog {
 
+    private static final int OLD_LOG_NEW = 1;
+    private static final int OLD_LOG_CHANGED = 2;
     private static final int OLD_LOG_APPROVED = 6;
     private static final int OLD_LOG_REJECTED = 7;
+    private static final int OLD_LOG_DESCRIPTION_LENGTH = 255;
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
@@ -38,16 +41,34 @@ public class AuditLog {
         insert(user, AuditAction.EDIT, subject, changes);
     }
 
+    /** {@code CHANGES} is <code>{"code": ...}</code>. */
+    public void recordNewCode(AdminSessionUser user, Subject subject, String code) {
+        insert(user, AuditAction.NEW, subject, Map.of("code", code));
+    }
+
+    /** One field of something new ({@code oldValue} null) or changed, in the older {@code AUDIT_LOG}. */
+    public void recordFieldInOldLog(AdminSessionUser user, String type, int id, String field, String oldValue,
+                                    String newValue) {
+        String description = oldValue == null
+                ? "%s insert new %s for %s : %s with value %s".formatted(user.getUserAlias(), field, type, id, newValue)
+                : "%s update %s for %s : %s from %s to %s".formatted(user.getUserAlias(), field, type, id, oldValue, newValue);
+        insertInOldLog(user, field, oldValue == null ? OLD_LOG_NEW : OLD_LOG_CHANGED, description);
+    }
+
     /** The older {@code AUDIT_LOG}, which legacy writes as well for approvals. */
     public void recordApprovalInOldLog(AdminSessionUser user, boolean approved, String type, int id, String name) {
+        insertInOldLog(user, "ApprovalStatus", approved ? OLD_LOG_APPROVED : OLD_LOG_REJECTED,
+                "%s %s %s : ID %s with Name %s".formatted(user.getUserAlias(), approved ? "approve" : "reject", type, id, name));
+    }
+
+    private void insertInOldLog(AdminSessionUser user, String operation, int action, String description) {
         LocalDateTime now = LocalDateTime.now();
         jdbc.sql("""
                         INSERT INTO AUDIT_LOG (USER_ID, DESCRIPTION, AUDIT_OPERATION, AUDIT_ACTION, CREATION_TIME, LAST_MOD_TIME)
-                        VALUES (?, ?, 'ApprovalStatus', ?, ?, ?)""")
+                        VALUES (?, ?, ?, ?, ?, ?)""")
                 .param(user.getUserId())
-                .param("%s %s %s : ID %s with Name %s".formatted(user.getUserAlias(), approved ? "approve" : "reject", type,
-                        id, name))
-                .param(approved ? OLD_LOG_APPROVED : OLD_LOG_REJECTED).param(now).param(now)
+                .param(description.substring(0, Math.min(description.length(), OLD_LOG_DESCRIPTION_LENGTH)))
+                .param(operation).param(action).param(now).param(now)
                 .update();
     }
 

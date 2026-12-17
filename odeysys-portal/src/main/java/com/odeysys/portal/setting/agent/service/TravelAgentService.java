@@ -8,7 +8,7 @@ import com.odeysys.common.web.PaginatedResponse;
 import com.odeysys.portal.auth.model.AgentRoles;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.PortalProperties;
-import com.odeysys.portal.file.service.AttachmentStore;
+import com.odeysys.common.file.AttachmentStore;
 import com.odeysys.portal.setting.agent.dto.AgentRequest;
 import com.odeysys.portal.setting.agent.dto.AgentResponse;
 import com.odeysys.portal.setting.agent.dto.AgentRow;
