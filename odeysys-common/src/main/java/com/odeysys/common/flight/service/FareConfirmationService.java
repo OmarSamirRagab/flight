@@ -145,7 +145,7 @@ public class FareConfirmationService {
     }
 
     /** The pricing context of the agent for one supplier account (also used by the fare recheck). */
-    static OfferPricer.Context pricingContext(FlightSearchService.Searcher searcher, FlightSearchQuery query,
+    public static OfferPricer.Context pricingContext(FlightSearchService.Searcher searcher, FlightSearchQuery query,
                                               SupplierAccount account, LocalDate today) {
         return new OfferPricer.Context(searcher.countryId(), searcher.agencyGroupId(),
                 String.valueOf(searcher.branchGroupId()), searcher.userId(), searcher.bookingFrom(),
@@ -177,7 +177,7 @@ public class FareConfirmationService {
     }
 
     /** 256 random bits, Base64url without padding (43 characters). */
-    static String newToken() {
+    public static String newToken() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

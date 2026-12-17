@@ -1,0 +1,18 @@
+<SOAP:Envelope xmlns:SOAP="http://schemas.xmlsoap.org/soap/envelope/"><SOAP:Body>
+<air:AirPriceRsp xmlns:air="http://www.travelport.com/schema/air_v44_0" xmlns:common_v44_0="http://www.travelport.com/schema/common_v44_0"><air:AirItinerary/>
+<air:AirPriceResult>
+<air:AirPricingSolution Key="cheap" TotalPrice="USD200.00" Taxes="USD40.00"><air:AirPricingInfo Key="c1" TotalPrice="USD200.00" Taxes="USD40.00"><air:FareInfo Key="cf1" FareBasis="LITE"/><air:PassengerType Code="ADT"/></air:AirPricingInfo></air:AirPricingSolution>
+<air:AirPricingSolution Key="held" TotalPrice="USD345.00" Taxes="USD65.00">
+<air:AirPricingInfo Key="p1" TotalPrice="USD120.00" BasePrice="USD100.00" ApproximateTotalPrice="USD120.00" ApproximateBasePrice="USD100.00" ApproximateTaxes="USD20.00" Taxes="USD20.00" LatestTicketingTime="2027-01-09T23:59:00.000+02:00" PricingMethod="Guaranteed" Refundable="true" IncludesVAT="false" ETicketability="Yes" PlatingCarrier="MS" ProviderCode="1G">
+<air:FareInfo Key="pf1" FareBasis="KEGY" PassengerTypeCode="ADT" Origin="CAI" Destination="DXB" EffectiveDate="2026-12-17T00:00:00.000+02:00" DepartureDate="2027-01-10" Amount="USD60.00" TaxAmount="USD10.00"><air:Brand Key="b1" BrandID="77" BrandTier="0002" Name="Classic"/></air:FareInfo>
+<air:FareInfo Key="pf2" FareBasis="KEGY" PassengerTypeCode="ADT" Origin="DXB" Destination="CAI" Amount="USD40.00"/>
+<air:BookingInfo BookingCode="K" CabinClass="Economy" FareInfoRef="pf1" SegmentRef="seg1"/><air:BookingInfo BookingCode="K" CabinClass="Economy" FareInfoRef="pf1" SegmentRef="seg2"/><air:BookingInfo BookingCode="L" CabinClass="Economy" FareInfoRef="pf2" SegmentRef="seg3"/>
+<air:TaxInfo Category="EG" Amount="USD15.00"/><air:TaxInfo Category="YQ" Amount="USD5.00"/>
+<air:PassengerType Code="ADT" BookingTravelerRef="T1"/><air:PassengerType Code="ADT" BookingTravelerRef="T2"/>
+<air:ChangePenalty><air:Amount>USD25.00</air:Amount></air:ChangePenalty><air:CancelPenalty><air:Percentage>100.00</air:Percentage></air:CancelPenalty>
+<air:BaggageAllowances><air:BaggageAllowanceInfo TravelerType="ADT" Origin="CAI" Destination="DXB"><air:TextInfo><air:Text>2P</air:Text></air:TextInfo></air:BaggageAllowanceInfo><air:BaggageAllowanceInfo TravelerType="ADT" Origin="DXB" Destination="CAI"><air:TextInfo><air:Text>1P</air:Text></air:TextInfo></air:BaggageAllowanceInfo></air:BaggageAllowances></air:AirPricingInfo>
+<air:AirPricingInfo Key="p2" TotalPrice="USD90.00" BasePrice="USD75.00" Taxes="USD15.00" PricingMethod="Guaranteed" PlatingCarrier="MS" ProviderCode="1G"><air:FareInfo Key="pf3" FareBasis="KEGY" PassengerTypeCode="CNN" Origin="CAI" Destination="DXB"/>
+<air:BookingInfo BookingCode="K" CabinClass="Economy" FareInfoRef="pf3"/><air:BookingInfo BookingCode="K" CabinClass="Economy" FareInfoRef="pf3"/><air:BookingInfo BookingCode="L" CabinClass="Economy" FareInfoRef="pf3"/><air:PassengerType Code="CNN" Age="8" BookingTravelerRef="T3"/></air:AirPricingInfo>
+<air:AirPricingInfo Key="p3" TotalPrice="USD15.00" BasePrice="USD5.00" Taxes="USD10.00" PricingMethod="Guaranteed" PlatingCarrier="MS" ProviderCode="1G"><air:FareInfo Key="pf4" FareBasis="KEGY" PassengerTypeCode="INF" Origin="CAI" Destination="DXB"/>
+<air:BookingInfo BookingCode="K" CabinClass="Economy" FareInfoRef="pf4"/><air:BookingInfo BookingCode="K" CabinClass="Economy" FareInfoRef="pf4"/><air:BookingInfo BookingCode="L" CabinClass="Economy" FareInfoRef="pf4"/><air:PassengerType Code="INF" Age="1" BookingTravelerRef="T4"/></air:AirPricingInfo>
+</air:AirPricingSolution></air:AirPriceResult></air:AirPriceRsp></SOAP:Body></SOAP:Envelope>

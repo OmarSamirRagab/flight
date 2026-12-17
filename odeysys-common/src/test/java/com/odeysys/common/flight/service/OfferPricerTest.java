@@ -126,6 +126,21 @@ class OfferPricerTest {
     }
 
     @Test
+    void anImportedPnrIsSeenByTheRulesAsImportedAndRoundedUp() {
+        PricingRule importOnly = new PricingRule(9, PricingRule.MARKUP, TODAY.minusDays(1), TODAY, Set.of("4"), 3,
+                Set.of(), false, Set.of(), false, List.of(new PricingRule.Criterion(0, "importPnr", 4, 0, "Yes"),
+                new PricingRule.Criterion(0, "tripType", 4, 0, "RoundTrip"),
+                new PricingRule.Criterion(0, "nationality", 4, 0, "Egypt")), false, amount("0.001"), NONE, NONE,
+                List.of());
+        when(rules.activeRules()).thenReturn(List.of(importOnly));
+        FlightOffer.Pricing search = pricer.price(List.of(offer()), context()).getFirst().pricing();
+        FlightOffer.Pricing imported = pricer.priceImported(offer(), context(), new OfferPricer.ImportFacts(
+                "RoundTrip", "Egypt", List.of("KEGY"), null, true)).orElseThrow().pricing();
+        assertThat(search.markup()).isEqualByComparingTo("0");
+        assertThat(imported.markup()).isEqualByComparingTo("0.02");
+    }
+
+    @Test
     void offerWithUnknownAirportIsDropped() {
         when(data.airports(any())).thenReturn(Map.of("CAI", new PricingDataRepository.Airport("Cairo", 4, "Egypt")));
         assertThat(pricer.price(List.of(offer()), context())).isEmpty();

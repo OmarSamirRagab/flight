@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -60,7 +61,27 @@ public class OfferPricer {
                           Map<Integer, String> credentialNames, LocalDate today) {
     }
 
+    /**
+     * What the rules see differently for an imported PNR (legacy {@code processRulesFlightBeanImportPnr}).
+     *
+     * @param tripType    legacy trip type of the itinerary: two journeys there and back are a {@code RoundTrip} here,
+     *                    although the PNR is shown and booked as multi-city
+     * @param nationality country name of the first passenger, "" when unknown
+     */
+    public record ImportFacts(String tripType, String nationality, List<String> fareBases, String dealCode,
+                              boolean negotiated) {
+    }
+
     public List<FlightOffer> price(List<FlightOffer> offers, Context ctx) {
+        return price(offers, ctx, null);
+    }
+
+    /** Prices an imported PNR; empty when the rules could not price it. */
+    public Optional<FlightOffer> priceImported(FlightOffer offer, Context ctx, ImportFacts imported) {
+        return price(List.of(offer), ctx, imported).stream().findFirst();
+    }
+
+    private List<FlightOffer> price(List<FlightOffer> offers, Context ctx, ImportFacts imported) {
         if (offers.isEmpty()) {
             return offers;
         }
@@ -77,12 +98,13 @@ public class OfferPricer {
         }
         FlightSearchQuery.Leg first = ctx.query().legs().getFirst();
         airportCodes.add(first.origin());
-        airportCodes.add(first.destination());
+        String routeEnd = imported == null ? first.destination() : ctx.query().legs().getLast().destination();
+        airportCodes.add(routeEnd);
         Map<String, PricingDataRepository.Airport> airports = data.airports(airportCodes);
         Map<String, PricingDataRepository.Airline> airlines = data.airlines(airlineCodes);
 
         PricingDataRepository.Airport searchOrigin = airports.get(first.origin());
-        PricingDataRepository.Airport searchDestination = airports.get(first.destination());
+        PricingDataRepository.Airport searchDestination = airports.get(routeEnd);
         // Legacy: domestic when the searched origin and destination airports are in the same country.
         int domOrInternational = searchOrigin != null && searchDestination != null && searchOrigin.countryId() != null
                 && searchOrigin.countryId().equals(searchDestination.countryId()) ? 0 : 1;
@@ -99,9 +121,12 @@ public class OfferPricer {
             try {
                 RuleFacts facts = facts(offer, ctx, plating, airlines.get(upper(plating)), airports,
                         searchOrigin, searchDestination);
+                if (imported != null) {
+                    facts.attributes().putAll(importAttributes(offer, imported, airports));
+                }
                 boolean rulesEnabled = ruleStatus.getOrDefault(offer.supplierName(), true);
                 priced.add(offer.withPricing(pricing(offer, ctx, facts, rulesEnabled ? activeRules : List.of(),
-                        plating, agencyMarkups, discountOffers)));
+                        plating, agencyMarkups, discountOffers, imported != null)));
             } catch (RuntimeException e) {
                 // Legacy "Could Not Fire Rule": the offer is left out.
                 log.error("[OfferPricer][price] offer of {} dropped", offer.supplierName(), e);
@@ -115,10 +140,11 @@ public class OfferPricer {
 
     private FlightOffer.Pricing pricing(FlightOffer offer, Context ctx, RuleFacts facts, List<PricingRule> activeRules,
                                         String plating, List<PricingDataRepository.AgencyMarkup> agencyMarkups,
-                                        List<PricingDataRepository.DiscountOffer> discountOffers) {
+                                        List<PricingDataRepository.DiscountOffer> discountOffers, boolean imported) {
         List<PricingRule> matching = activeRules.stream().filter(rule -> RuleMatcher.matches(rule, facts)).toList();
         int decimals = Math.max(2, ctx.decimalCount());
-        boolean multiCity = ctx.query().tripType() == TripType.MULTI_CITY;
+        // Legacy rounded a multi-city PNR like the other trips.
+        boolean multiCity = ctx.query().tripType() == TripType.MULTI_CITY && !imported;
 
         Map<PaxType, FlightOffer.PaxCharges> perPax = new EnumMap<>(PaxType.class);
         Map<PaxType, Integer> discountRule = new EnumMap<>(PaxType.class);
@@ -343,6 +369,34 @@ public class OfferPricer {
         f.put("flightType", all.size() > 1 ? "TRANSIT" : "DIRECT");
         return new RuleFacts(ctx.countryId(), String.valueOf(ctx.agencyGroupId()), ctx.branchId(), ctx.today(),
                 all.size(), f);
+    }
+
+    private static Map<String, Object> importAttributes(FlightOffer offer, ImportFacts imported,
+                                                        Map<String, PricingDataRepository.Airport> airports) {
+        Map<String, Object> f = new HashMap<>();
+        f.put("importPnr", "Yes");
+        f.put("tripType", imported.tripType());
+        f.put("nationality", imported.nationality());
+        f.put("fareBasisCode", imported.fareBases());
+        f.put("dealCode", imported.dealCode());
+        if (imported.negotiated()) {
+            f.put("itFares", "Yes");
+        }
+        Set<Integer> countries = new HashSet<>();
+        List<String> blackout = new ArrayList<>();
+        for (FlightOffer.Journey journey : offer.journeys()) {
+            journey.segments().forEach(s -> {
+                countries.add(airports.get(s.origin()).countryId());
+                countries.add(airports.get(s.destination()).countryId());
+            });
+            blackout.addAll(days(journey.segments().getFirst().departure().toLocalDate(),
+                    journey.segments().getLast().arrival().toLocalDate()));
+        }
+        f.put("journeyType", countries.contains(null) ? List.of("Domestic", "International")
+                : List.of(countries.size() == 1 ? "Domestic" : "International"));
+        f.put("blackoutOutboundDateList", blackout);
+        f.put("noOfDays", blackout.size());
+        return f;
     }
 
     /** Legacy {@code itFares}: Private Fare (or GDS negotiated types, which NDC offers do not carry). */

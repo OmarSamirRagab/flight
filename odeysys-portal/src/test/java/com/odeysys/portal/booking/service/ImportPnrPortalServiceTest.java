@@ -1,51 +1,90 @@
 package com.odeysys.portal.booking.service;
 
 import com.odeysys.common.error.exception.BadRequestException;
-import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
-import com.odeysys.common.flight.model.SupplierAccount;
-import com.odeysys.common.flight.repository.SupplierAccountRepository;
+import com.odeysys.common.flight.model.ConfirmedFlight;
+import com.odeysys.common.flight.model.ConfirmedOfferFlags;
+import com.odeysys.common.flight.model.FlightOffer;
+import com.odeysys.common.flight.model.FlightSearchQuery;
+import com.odeysys.common.flight.model.PaxType;
+import com.odeysys.common.flight.model.TripType;
+import com.odeysys.common.importpnr.model.ImportPnrSession;
+import com.odeysys.common.importpnr.model.ImportedPnr;
+import com.odeysys.common.importpnr.service.ImportPnrService;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.ImportPnrResponse;
 import com.odeysys.portal.booking.dto.SearchPnrRequest;
+import com.odeysys.portal.flight.service.FlightLookupService;
+import com.odeysys.portal.flight.service.FlightSearchPortalService;
+import com.odeysys.portal.flight.service.SearchResponseMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ImportPnrPortalServiceTest {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final PortalSessionUser USER = PortalSessionUser.builder().userId(7).agencyCode("AGN1")
-            .agentId("11").branchId("12").importPnr(true).build();
+            .branchCode("BR1").agentId("11").branchId("12").agencyCurrency("EGP").countryId("67").bookingFrom(1)
+            .roundUpStatus(1).actualDecimalCount(2).importPnr(true).build();
     private static final PortalSessionUser NOT_ALLOWED = PortalSessionUser.builder().userId(7).agencyCode("AGN1")
             .agentId("11").branchId("12").build();
 
-    private SupplierAccountRepository accounts;
-    private ImportPnrPortalService service;
+    private final ImportPnrService imports = mock(ImportPnrService.class);
+    private final FlightLookupService lookups = mock(FlightLookupService.class);
+    private final ImportPnrPortalService service =
+            new ImportPnrPortalService(imports, new SearchResponseMapper(JSON, lookups));
+
+    static ImportPnrSession session(String total, boolean rechecked) {
+        LocalDateTime departure = LocalDateTime.of(2027, 1, 10, 8, 0);
+        BigDecimal amount = new BigDecimal(total);
+        FlightOffer offer = new FlightOffer("Galileo", null, 42, "Gal", List.of(new FlightOffer.Journey("CAI", "DXB",
+                0, "Economy", "MS", List.of(new FlightOffer.Segment("CAI", "DXB", departure, departure.plusHours(4),
+                "", "", 240, "MS", "910", "MS", null, "738", new FlightOffer.SegmentFare("Economy", "K", "K"))),
+                new FlightOffer.JourneyFare("Classic", "Published Fare", null, List.of()))),
+                List.of(new FlightOffer.PaxFare(PaxType.ADT, 1, amount, BigDecimal.ZERO)),
+                new FlightOffer.Price(amount, BigDecimal.ZERO, amount, "EGP", amount, "EGP", BigDecimal.ONE), null,
+                null, false, false, null, null);
+        ImportedPnr pnr = new ImportedPnr("ABC123", "MSLOC", "66DQ", "UR1", "AR1", true, List.of(
+                new ImportedPnr.Passenger(PaxType.ADT, "Mr", "JOHN", "DOE", false, LocalDate.of(1990, 1, 1), 36, true,
+                        null, null, null, "A1", null, "EG"),
+                new ImportedPnr.Passenger(PaxType.CHD, "DR", "TIM", "DOE", null, null, 8, false, null, null, null,
+                        "A2", null, "EG")),
+                List.of(new ImportedPnr.Journey("CAI", "DXB", departure.toLocalDate(), "Economy")), "{}");
+        return new ImportPnrSession(pnr, new ConfirmedFlight(7, "AGN1", TripType.ONE_WAY, false, "c", BigDecimal.ZERO,
+                new FlightSearchQuery(TripType.ONE_WAY, List.of(new FlightSearchQuery.Leg("CAI", "DXB",
+                        departure.toLocalDate(), "Economy", List.of())), 1, 0, 0), offer, null, null,
+                ConfirmedOfferFlags.NONE, false, Instant.EPOCH), "{}", rechecked);
+    }
 
     @BeforeEach
     void setUp() {
-        accounts = mock(SupplierAccountRepository.class);
-        service = new ImportPnrPortalService(accounts);
-        when(accounts.findSearchAccounts(11, 12)).thenReturn(List.of(new SupplierAccount(3, "Sabre", 1, 55, "PCC55",
-                "EGP", 0, 1000, 1000, Map.of(), 1)));
+        when(lookups.airportNames(any())).thenReturn(Map.of());
+        when(lookups.airlineNames(any())).thenReturn(Map.of("MS", "EgyptAir"));
     }
 
     @Test
     void anAgencyWithoutImportPnrIsRefused() {
-        assertThatThrownBy(() -> service.search(NOT_ALLOWED, new SearchPnrRequest("ABC123", 55)))
+        assertThatThrownBy(() -> service.search(NOT_ALLOWED, new SearchPnrRequest("ABC123", 42)))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(401));
         assertThatThrownBy(() -> service.withToken(NOT_ALLOWED, "T"))
                 .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(401));
-        verify(accounts, never()).findSearchAccounts(anyInt(), anyInt());
+        verifyNoInteractions(imports);
     }
 
     @Test
@@ -57,21 +96,26 @@ class ImportPnrPortalServiceTest {
     }
 
     @Test
-    void aPccOfAnotherAgencyIsRefused() {
-        assertThatThrownBy(() -> service.search(USER, new SearchPnrRequest("ABC123", 99)))
-                .isInstanceOfSatisfying(LegacyApiException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(409);
-                    assertThat(e.getMessage()).isEqualTo(ImportPnrPortalService.MSG_PCC_NOT_SUPPORTED);
-                });
-    }
+    void theAnswerIsASearchResultWithThePassengersAndTheToken() {
+        when(imports.search(FlightSearchPortalService.searcher(USER), "BR1", "ABC123", 42))
+                .thenReturn(new ImportPnrService.Imported("TOK", session("10000", false)));
 
-    @Test
-    void theSearchNamesTheSupplierThatCannotImportYet() {
-        assertThatThrownBy(() -> service.search(USER, new SearchPnrRequest("ABC123", 55)))
-                .isInstanceOfSatisfying(LegacyApiException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(409);
-                    assertThat(e.getMessage()).isEqualTo("Import PNR is not available for Sabre yet.");
-                });
+        ImportPnrResponse response = service.search(USER, new SearchPnrRequest("ABC123", 42));
+
+        JsonNode json = JSON.readTree(JSON.writeValueAsString(response));
+        assertThat(json.propertyNames()).containsExactly("segments", "journeys", "priceClasses", "baggageDetails",
+                "offers", "tripType", "passengerList", "token", "ticketedPnr");
+        assertThat(json.get("tripType").asString()).isEqualTo("OneWay");
+        assertThat(json.get("token").asString()).isEqualTo("TOK");
+        assertThat(json.get("ticketedPnr").asBoolean()).isTrue();
+        assertThat(json.get("passengerList").toString()).isEqualTo("[{\"title\":\"MR\",\"name\":{\"first\":\"JOHN\","
+                + "\"middle\":null,\"last\":\"DOE\"},\"birthDate\":\"1990-01-01\",\"passengerTypeCode\":\"ADT\","
+                + "\"age\":36},{\"title\":null,\"name\":{\"first\":\"TIM\",\"middle\":null,\"last\":\"DOE\"},"
+                + "\"birthDate\":null,\"passengerTypeCode\":\"CHD\",\"age\":8}]");
+        JsonNode offer = json.get("offers").values().iterator().next();
+        assertThat(offer.get("priceDetails").get("totalOfferAmount").get("amount").decimalValue())
+                .isEqualByComparingTo("10000");
+        assertThat(offer.get("properties").get("supplierName").asString()).isEqualTo("Galileo");
     }
 
     @Test

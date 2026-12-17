@@ -1,0 +1,31 @@
+<SOAP:Envelope xmlns:SOAP="http://schemas.xmlsoap.org/soap/envelope/"><SOAP:Body>
+<universal:UniversalRecordImportRsp xmlns:universal="http://www.travelport.com/schema/universal_v44_0" xmlns:common_v44_0="http://www.travelport.com/schema/common_v44_0" xmlns:air="http://www.travelport.com/schema/air_v44_0" TraceId="t">
+<universal:UniversalRecord LocatorCode="UR1234" Version="3" Status="Active">
+<common_v44_0:BookingTraveler Key="trv1" TravelerType="ADT" Gender="M" DOB="1990-01-01">
+<common_v44_0:BookingTravelerName Prefix="MR" First="JOHN" Last="DOE"/>
+<common_v44_0:PhoneNumber Number="01000000000"/><common_v44_0:Email EmailID="john@example.com"/>
+<common_v44_0:SSR Type="DOCS" FreeText="P/EG/A1234567/EG/01JAN90/M/01JAN30/DOE/JOHN"/></common_v44_0:BookingTraveler>
+<common_v44_0:BookingTraveler Key="trv2"><common_v44_0:BookingTravelerName First="JANE MRS" Last="DOE"/>
+<common_v44_0:SSR Type="DOCS" FreeText="P/EG/B1234567/EG/01FEB91/F/01JAN31/DOE/JANE"/>
+<common_v44_0:SSR Type="INFT" FreeText="DOE/BABYMSTR 01MAR26"/></common_v44_0:BookingTraveler>
+<common_v44_0:BookingTraveler Key="trv3"><common_v44_0:BookingTravelerName First="TIM MSTR" Last="DOE"/>
+<common_v44_0:NameRemark><common_v44_0:RemarkData>P-C08</common_v44_0:RemarkData></common_v44_0:NameRemark>
+<common_v44_0:SSR Type="DOCS" FreeText="P/EG/C1234567/EG/01MAR18/M/01JAN31/DOE/TIM"/></common_v44_0:BookingTraveler>
+<common_v44_0:BookingTraveler Key="trv4" TravelerType="INF"><common_v44_0:BookingTravelerName First="BABY MSTR" Last="DOE"/>
+<common_v44_0:SSR Type="DOCS" FreeText="P/EG/D1234567/EG/01MAR26/MI/01JAN31/DOE/BABY"/></common_v44_0:BookingTraveler>
+<universal:ProviderReservationInfo Key="prov" ProviderCode="1G" LocatorCode="ABC123" OwningPCC="66DQ" CreateDate="2026-12-10T10:00:00.000+00:00"/>
+<air:AirReservation LocatorCode="AR9999">
+<common_v44_0:SupplierLocator SupplierCode="MS" SupplierLocatorCode="MSLOC1"/>
+<air:AirSegment Key="seg1" Group="0" Carrier="MS" FlightNumber="910" Origin="CAI" Destination="AMM" DepartureTime="2027-01-10T08:00:00.000+02:00" ArrivalTime="2027-01-10T10:20:00.000+03:00" CabinClass="Economy" ClassOfService="K" Status="HK" ProviderCode="1G" Distance="300" ChangeOfPlane="false">
+<air:FlightDetails Key="fd1" FlightTime="80" OriginTerminal="3" DestinationTerminal="1" Equipment="738"/></air:AirSegment>
+<air:AirSegment Key="seg2" Group="0" Carrier="MS" FlightNumber="911" Origin="AMM" Destination="DXB" DepartureTime="2027-01-10T12:00:00.000+03:00" ArrivalTime="2027-01-10T16:00:00.000+04:00" CabinClass="Economy" ClassOfService="K" Status="HK" ProviderCode="1G">
+<air:CodeshareInfo OperatingCarrier="RJ" OperatingFlightNumber="610"/><air:FlightDetails Key="fd2" FlightTime="180" Equipment="320"/></air:AirSegment>
+<air:AirSegment Key="seg3" Group="1" Carrier="MS" FlightNumber="912" Origin="DXB" Destination="CAI" DepartureTime="2027-01-20T09:00:00.000+04:00" ArrivalTime="2027-01-20T11:00:00.000+02:00" CabinClass="Economy" ClassOfService="L" Status="HK" ProviderCode="1G">
+<air:FlightDetails Key="fd3" FlightTime="240" Equipment="738"/></air:AirSegment>
+<air:AirPricingInfo Key="api1" AirPricingInfoGroup="1" TotalPrice="USD120.00" PricingMethod="Guaranteed"><air:FareInfo Key="fi1" FareBasis="KEGY" PassengerTypeCode="ADT"/>
+<air:BookingInfo SegmentRef="seg1"/><air:BookingInfo SegmentRef="seg2"/><air:BookingInfo SegmentRef="seg3"/><air:PassengerType Code="ADT" BookingTravelerRef="trv1"/><air:PassengerType Code="ADT" BookingTravelerRef="trv2"/></air:AirPricingInfo>
+<air:AirPricingInfo Key="api2" AirPricingInfoGroup="2" TotalPrice="USD90.00" PricingMethod="Guaranteed"><air:FareInfo Key="fi2" FareBasis="KEGYCH" PassengerTypeCode="CNN"/>
+<air:BookingInfo SegmentRef="seg1"/><air:PassengerType Code="CNN" Age="8" BookingTravelerRef="trv3"/></air:AirPricingInfo>
+<air:AirPricingInfo Key="api3" AirPricingInfoGroup="3" TotalPrice="USD12.00" PricingMethod="Guaranteed"><air:FareInfo Key="fi3" FareBasis="KEGYIN" PassengerTypeCode="INF"/>
+<air:BookingInfo SegmentRef="seg1"/><air:PassengerType Code="INF" BookingTravelerRef="trv4"/></air:AirPricingInfo>
+</air:AirReservation></universal:UniversalRecord></universal:UniversalRecordImportRsp></SOAP:Body></SOAP:Envelope>
