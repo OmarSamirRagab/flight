@@ -2,7 +2,6 @@ package com.odeysys.gds.galileo.importpnr;
 
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.importpnr.model.ImportedPnr;
-import com.odeysys.gds.galileo.GalileoSoap;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.Segment;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.StoredFare;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.Traveler;
@@ -27,9 +26,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.odeysys.gds.galileo.GalileoSoap.all;
-import static com.odeysys.gds.galileo.GalileoSoap.children;
-import static com.odeysys.gds.galileo.GalileoSoap.first;
+import static com.odeysys.gds.SoapXml.all;
+import static com.odeysys.gds.SoapXml.children;
+import static com.odeysys.gds.SoapXml.first;
 
 /**
  * Reads a universal record: port of legacy {@code GalileoResponseUtil.parsePNR_RetreiveImportPNR},

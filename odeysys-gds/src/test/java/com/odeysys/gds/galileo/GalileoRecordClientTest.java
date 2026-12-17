@@ -3,6 +3,7 @@ package com.odeysys.gds.galileo;
 import com.odeysys.common.bookingdetails.client.SupplierAnswer;
 import com.odeysys.common.bookingdetails.dto.TimeLimitResponse;
 import com.odeysys.common.flight.model.SupplierAccount;
+import com.odeysys.gds.SoapXml;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -59,7 +60,7 @@ class GalileoRecordClientTest {
         assertThat(access.getValue()).hasToString("Access[url=https://uapi.example/uAPI/UniversalRecordService]");
         assertThat(request.getValue()).contains("ProviderLocatorCode=\"PNR&lt;1\"", "AuthorizedBy=\"NjZEUQ\"",
                 "TargetBranch=\"P1\"");
-        assertThat(GalileoSoap.parse(request.getValue().getBytes(StandardCharsets.UTF_8))).isPresent();
+        assertThat(SoapXml.parse(request.getValue().getBytes(StandardCharsets.UTF_8))).isPresent();
     }
 
     @Test
@@ -123,7 +124,7 @@ class GalileoRecordClientTest {
 
     @Test
     void aDocumentTypeIsRefused() {
-        assertThat(GalileoSoap.parse("<!DOCTYPE a [<!ENTITY x SYSTEM \"file:///c:/x\">]><a>&x;</a>"
+        assertThat(SoapXml.parse("<!DOCTYPE a [<!ENTITY x SYSTEM \"file:///c:/x\">]><a>&x;</a>"
                 .getBytes(StandardCharsets.UTF_8))).isEmpty();
     }
 

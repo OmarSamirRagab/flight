@@ -4,8 +4,8 @@ import com.odeysys.common.connector.ImportPnrConnector;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.TicketOutcome;
 import com.odeysys.common.importpnr.model.ImportedPnr;
-import com.odeysys.gds.galileo.GalileoSoap;
-import com.odeysys.gds.galileo.importpnr.GalileoUapi.Reply;
+import com.odeysys.gds.SoapReply;
+import com.odeysys.gds.SoapXml;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -47,12 +47,12 @@ public class GalileoImportPnrConnector implements ImportPnrConnector {
             return new Retrieval.Failed(MSG_NO_RESPONSE);
         }
         return switch (uapi.call(account, GalileoUapi.UNIVERSAL_RECORD, importRequest(account, pnr))) {
-            case Reply.Fault fault -> new Retrieval.Failed(fault.text());
-            case Reply.NoAnswer none -> {
+            case SoapReply.Fault fault -> new Retrieval.Failed(fault.text());
+            case SoapReply.NoAnswer none -> {
                 log.warn("[GalileoImportPnrConnector][retrieve] pnr={} not read: {}", pnr, none.reason());
                 yield new Retrieval.Failed(MSG_NO_RESPONSE);
             }
-            case Reply.Answer answer -> {
+            case SoapReply.Answer answer -> {
                 try {
                     Optional<GalileoPnr> record = GalileoPnrReader.read(answer.document());
                     yield record.<Retrieval>map(r -> new Retrieval.Found(GalileoPnrReader.imported(answer.document(), r,
@@ -66,8 +66,8 @@ public class GalileoImportPnrConnector implements ImportPnrConnector {
     }
 
     /** A record without an air reservation is found, it just has nothing to import. */
-    private static Retrieval withoutFlights(Reply.Answer answer, String pnr) {
-        return GalileoSoap.first(answer.document(), "UniversalRecord").isEmpty() ? new Retrieval.Failed(MSG_NO_RESPONSE)
+    private static Retrieval withoutFlights(SoapReply.Answer answer, String pnr) {
+        return SoapXml.first(answer.document(), "UniversalRecord").isEmpty() ? new Retrieval.Failed(MSG_NO_RESPONSE)
                 : new Retrieval.Found(new ImportedPnr(pnr, null, null, null, null, false, List.of(), List.of(), null));
     }
 
@@ -78,12 +78,12 @@ public class GalileoImportPnrConnector implements ImportPnrConnector {
         }
         GalileoPnr record = jsonMapper.readValue(pnr.state(), GalileoPnr.class);
         return switch (uapi.call(account, GalileoUapi.AIR, GalileoPnrPricing.request(account, record))) {
-            case Reply.Fault fault -> new Pricing.Failed(fault.text());
-            case Reply.NoAnswer none -> {
+            case SoapReply.Fault fault -> new Pricing.Failed(fault.text());
+            case SoapReply.NoAnswer none -> {
                 log.warn("[GalileoImportPnrConnector][price] {} not priced: {}", record, none.reason());
                 yield new Pricing.Failed(MSG_PRICING_NO_RESPONSE);
             }
-            case Reply.Answer answer -> {
+            case SoapReply.Answer answer -> {
                 try {
                     yield GalileoPnrPricing.read(answer.document(), account, record, request, jsonMapper);
                 } catch (RuntimeException e) {
@@ -105,7 +105,7 @@ public class GalileoImportPnrConnector implements ImportPnrConnector {
 
     static String importRequest(SupplierAccount account, String pnr) {
         return "<univ:UniversalRecordImportReq " + GalileoUapi.caller(account) + " ProviderCode=\"1G\" "
-                + "ProviderLocatorCode=\"" + GalileoSoap.escape(pnr) + "\">"
+                + "ProviderLocatorCode=\"" + SoapXml.escape(pnr) + "\">"
                 + "<com:BillingPointOfSaleInfo OriginApplication=\"uAPI\"/></univ:UniversalRecordImportReq>";
     }
 

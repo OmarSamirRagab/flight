@@ -5,6 +5,7 @@ import com.odeysys.common.bookingdetails.client.SupplierAnswer;
 import com.odeysys.common.bookingdetails.dto.TimeLimitResponse;
 import com.odeysys.common.connector.SupplierRecordConnector;
 import com.odeysys.common.flight.model.SupplierAccount;
+import com.odeysys.gds.SoapXml;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -50,16 +51,16 @@ public class GalileoRecordClient implements SupplierRecordConnector {
             return Optional.empty();
         }
         String request = "<univ:UniversalRecordImportReq " + caller(account) + " ProviderCode=\"1G\" "
-                + "ProviderLocatorCode=\"" + GalileoSoap.escape(pnr) + "\">"
+                + "ProviderLocatorCode=\"" + SoapXml.escape(pnr) + "\">"
                 + "<com:BillingPointOfSaleInfo OriginApplication=\"uAPI\"/></univ:UniversalRecordImportReq>";
         try {
-            Optional<Document> answer = GalileoSoap.parse(call(account, request));
-            Optional<String> fault = answer.flatMap(GalileoSoap::fault);
+            Optional<Document> answer = SoapXml.parse(call(account, request));
+            Optional<String> fault = answer.flatMap(SoapXml::fault);
             if (fault.isPresent()) {
                 log.warn("[GalileoRecordClient][timeLimit] pnr={} {}", pnr, fault.get());
                 return Optional.empty();
             }
-            return answer.flatMap(document -> GalileoSoap.first(document, "UniversalRecord"))
+            return answer.flatMap(document -> SoapXml.first(document, "UniversalRecord"))
                     .map(GalileoRecordClient::limits);
         } catch (RestClientException e) {
             log.warn("[GalileoRecordClient][timeLimit] pnr={} not read: {}", pnr, e.getMessage());
@@ -74,11 +75,11 @@ public class GalileoRecordClient implements SupplierRecordConnector {
     static TimeLimitResponse limits(Element universalRecord) {
         String latest = null;
         String last = null;
-        Optional<Element> reservation = GalileoSoap.first(universalRecord, "AirReservation");
+        Optional<Element> reservation = SoapXml.first(universalRecord, "AirReservation");
         if (reservation.isPresent()) {
-            List<Element> fares = GalileoSoap.children(reservation.get(), "AirPricingInfo");
-            for (Element flight : GalileoSoap.children(reservation.get(), "AirSegment")) {
-                Optional<Element> fare = fares.stream().filter(f -> GalileoSoap.children(f, "BookingInfo").stream()
+            List<Element> fares = SoapXml.children(reservation.get(), "AirPricingInfo");
+            for (Element flight : SoapXml.children(reservation.get(), "AirSegment")) {
+                Optional<Element> fare = fares.stream().filter(f -> SoapXml.children(f, "BookingInfo").stream()
                         .anyMatch(b -> b.getAttribute("SegmentRef").equals(flight.getAttribute("Key")))).findFirst();
                 if (fare.isPresent()) {
                     latest = time(fare.get().getAttribute("LatestTicketingTime"));
@@ -86,8 +87,8 @@ public class GalileoRecordClient implements SupplierRecordConnector {
                 }
             }
         }
-        String remarks = GalileoSoap.children(universalRecord, "GeneralRemark").stream()
-                .map(remark -> GalileoSoap.first(remark, "RemarkData").map(Element::getTextContent).orElse(null))
+        String remarks = SoapXml.children(universalRecord, "GeneralRemark").stream()
+                .map(remark -> SoapXml.first(remark, "RemarkData").map(Element::getTextContent).orElse(null))
                 .filter(Objects::nonNull).collect(Collectors.joining("\n"));
         return new TimeLimitResponse(latest, last, remarks);
     }
@@ -117,12 +118,12 @@ public class GalileoRecordClient implements SupplierRecordConnector {
             return new SupplierAnswer.Refused(null);
         }
         String request = "<univ:UniversalRecordCancelReq " + caller(account) + " UniversalRecordLocatorCode=\""
-                + GalileoSoap.escape(universalRecordLocator) + "\" Version=\"1\">"
+                + SoapXml.escape(universalRecordLocator) + "\" Version=\"1\">"
                 + "<com:BillingPointOfSaleInfo OriginApplication=\"UAPI\"/></univ:UniversalRecordCancelReq>";
         try {
-            return released(GalileoSoap.parse(call(account, request)));
+            return released(SoapXml.parse(call(account, request)));
         } catch (RestClientResponseException e) {
-            Optional<String> fault = GalileoSoap.parse(e.getResponseBodyAsByteArray()).flatMap(GalileoSoap::fault);
+            Optional<String> fault = SoapXml.parse(e.getResponseBodyAsByteArray()).flatMap(SoapXml::fault);
             return CallFailure.classify(e.getStatusCode().value(), fault.isPresent(), fault.orElse(null), e);
         } catch (RestClientException e) {
             return CallFailure.classify(0, false, e.getMessage(), e);
@@ -133,15 +134,15 @@ public class GalileoRecordClient implements SupplierRecordConnector {
         if (answer.isEmpty()) {
             return new SupplierAnswer.Unknown("unreadable answer");
         }
-        Optional<String> fault = GalileoSoap.fault(answer.get());
+        Optional<String> fault = SoapXml.fault(answer.get());
         if (fault.isPresent()) {
             return new SupplierAnswer.Refused(fault.get());
         }
-        Optional<Element> status = GalileoSoap.first(answer.get(), "ProviderReservationStatus");
+        Optional<Element> status = SoapXml.first(answer.get(), "ProviderReservationStatus");
         if (status.isPresent() && "true".equalsIgnoreCase(status.get().getAttribute("Cancelled"))) {
             return new SupplierAnswer.Voided(List.of());
         }
-        Optional<String> info = status.flatMap(s -> GalileoSoap.first(s, "CancelInfo")).map(Element::getTextContent)
+        Optional<String> info = status.flatMap(s -> SoapXml.first(s, "CancelInfo")).map(Element::getTextContent)
                 .map(String::trim);
         if (info.isEmpty()) {
             return new SupplierAnswer.Unknown("no reservation status");
@@ -152,7 +153,7 @@ public class GalileoRecordClient implements SupplierRecordConnector {
 
     private static String caller(SupplierAccount account) {
         return "AuthorizedBy=\"" + GalileoSoap.authorizedBy(field(account, "PCC")) + "\" TargetBranch=\""
-                + GalileoSoap.escape(field(account, "targetBranch")) + "\" TraceId=\"" + UUID.randomUUID() + "\"";
+                + SoapXml.escape(field(account, "targetBranch")) + "\" TraceId=\"" + UUID.randomUUID() + "\"";
     }
 
     private byte[] call(SupplierAccount account, String request) {

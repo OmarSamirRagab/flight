@@ -7,6 +7,7 @@ import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.importpnr.model.ImportedPnr;
+import com.odeysys.gds.SoapXml;
 import com.odeysys.gds.galileo.GalileoSoap;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -116,7 +117,7 @@ class GalileoImportPnrConnectorTest {
         assertThat(access.getValue().url()).isEqualTo("https://uapi.example/uAPI/UniversalRecordService");
         assertThat(request.getValue()).contains("<univ:UniversalRecordImportReq AuthorizedBy=\"NjZEUQ\" TargetBranch="
                 + "\"P1\"", "ProviderCode=\"1G\" ProviderLocatorCode=\"AB&quot;1\"").doesNotContain("Modify");
-        assertThat(GalileoSoap.parse(request.getValue().getBytes())).isPresent();
+        assertThat(SoapXml.parse(request.getValue().getBytes())).isPresent();
     }
 
     @Test
@@ -199,7 +200,7 @@ class GalileoImportPnrConnectorTest {
         ArgumentCaptor<String> request = ArgumentCaptor.forClass(String.class);
         verify(soap).post(any(), eq("AirService"), request.capture());
         String xml = request.getValue();
-        assertThat(GalileoSoap.parse(xml.getBytes())).isPresent();
+        assertThat(SoapXml.parse(xml.getBytes())).isPresent();
         assertThat(xml).contains("<air:AirSegment Key=\"seg1\" Group=\"0\" CabinClass=\"Economy\" Carrier=\"MS\" "
                         + "FlightNumber=\"910\" Origin=\"CAI\" Destination=\"AMM\"", "Distance=\"300\"",
                 "<air:AirSegmentPricingModifiers CabinClass=\"Economy\" AirSegmentRef=\"seg3\">"

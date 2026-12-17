@@ -5,7 +5,7 @@ import com.odeysys.common.connector.ImportPnrConnector.Pricing;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.SupplierAccount;
-import com.odeysys.gds.galileo.GalileoSoap;
+import com.odeysys.gds.SoapXml;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.Segment;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.StoredFare;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.Traveler;
@@ -29,8 +29,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.odeysys.gds.galileo.GalileoSoap.children;
-import static com.odeysys.gds.galileo.GalileoSoap.escape;
+import static com.odeysys.gds.SoapXml.children;
+import static com.odeysys.gds.SoapXml.escape;
 
 /**
  * Prices the flights of a PNR: port of legacy {@code GalileoUtil.getAirPricingReqImportPNR},
@@ -125,7 +125,7 @@ final class GalileoPnrPricing {
     static Pricing read(Document document, SupplierAccount account, GalileoPnr pnr, PriceRequest request,
                         JsonMapper json) {
         Money money = new Money(account.currency(), request.rate());
-        List<Element> solutions = GalileoSoap.all(document, "AirPriceResult").stream()
+        List<Element> solutions = SoapXml.all(document, "AirPriceResult").stream()
                 .flatMap(result -> children(result, "AirPricingSolution").stream()).toList();
         if (solutions.isEmpty()) {
             return new Pricing.Failed(MSG_UNREADABLE);
@@ -302,7 +302,7 @@ final class GalileoPnrPricing {
                         && destination.equals(i.getAttribute("Destination"))).findFirst()
                 .or(() -> infos.stream().filter(i -> origin.equals(i.getAttribute("Origin"))
                         || destination.equals(i.getAttribute("Destination"))).findFirst())
-                .flatMap(i -> GalileoSoap.first(i, "Text")).map(Element::getTextContent).map(String::trim)
+                .flatMap(i -> SoapXml.first(i, "Text")).map(Element::getTextContent).map(String::trim)
                 .orElse(null);
     }
 

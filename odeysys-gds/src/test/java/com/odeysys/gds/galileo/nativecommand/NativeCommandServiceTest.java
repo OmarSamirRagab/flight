@@ -8,6 +8,7 @@ import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.repository.SupplierAccountRepository;
+import com.odeysys.gds.SoapXml;
 import com.odeysys.gds.galileo.GalileoSoap;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -142,7 +143,7 @@ class NativeCommandServiceTest {
         ArgumentCaptor<GalileoSoap.Access> access = ArgumentCaptor.forClass(GalileoSoap.Access.class);
         verify(soap).post(access.capture(), isNull(), envelope.capture());
         assertThat(access.getValue().url()).isEqualTo("https://uapi.example/uAPI/TerminalService");
-        assertThat(GalileoSoap.parse(envelope.getValue().getBytes(StandardCharsets.UTF_8))).isPresent();
+        assertThat(SoapXml.parse(envelope.getValue().getBytes(StandardCharsets.UTF_8))).isPresent();
         return envelope.getValue();
     }
 

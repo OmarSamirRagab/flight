@@ -3,10 +3,10 @@ package com.odeysys.gds.galileo.importpnr;
 import com.odeysys.common.connector.ImportPnrConnector.Remarks;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.common.flight.model.TicketOutcome;
-import com.odeysys.gds.galileo.GalileoSoap;
+import com.odeysys.gds.SoapReply;
+import com.odeysys.gds.SoapXml;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.StoredFare;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.Traveler;
-import com.odeysys.gds.galileo.importpnr.GalileoUapi.Reply;
 import com.odeysys.gds.galileo.importpnr.PricedFare.BookingInfo;
 import com.odeysys.gds.galileo.importpnr.PricedFare.FareInfo;
 import lombok.extern.slf4j.Slf4j;
@@ -25,8 +25,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.odeysys.gds.galileo.GalileoSoap.children;
-import static com.odeysys.gds.galileo.GalileoSoap.escape;
+import static com.odeysys.gds.SoapXml.children;
+import static com.odeysys.gds.SoapXml.escape;
 import static com.odeysys.gds.galileo.importpnr.GalileoPnrPricing.attribute;
 
 /**
@@ -84,12 +84,12 @@ class GalileoPnrTicketing {
         log.info("[GalileoPnrTicketing][issue] booking={} {} ticketing", remarks.bookingRef(), record);
         String plating = solution.fares().getFirst().attributes().getOrDefault("PlatingCarrier", "");
         return switch (uapi.call(account, GalileoUapi.AIR, ticketRequest(account, record, plating))) {
-            case Reply.NoAnswer none -> none.mayHaveRun() ? TicketOutcome.unknown("AirTicketing", none.reason())
+            case SoapReply.NoAnswer none -> none.mayHaveRun() ? TicketOutcome.unknown("AirTicketing", none.reason())
                     : TicketOutcome.failed("AirTicketing", MSG_NO_ANSWER);
-            case Reply.Fault fault -> AMBIGUOUS.matcher(fault.text()).find()
+            case SoapReply.Fault fault -> AMBIGUOUS.matcher(fault.text()).find()
                     ? TicketOutcome.unknown("AirTicketing", fault.text())
                     : TicketOutcome.failed("AirTicketing", fault.text());
-            case Reply.Answer answer -> {
+            case SoapReply.Answer answer -> {
                 try {
                     yield tickets(answer.document(), record, plating);
                 } catch (RuntimeException e) {
@@ -137,11 +137,11 @@ class GalileoPnrTicketing {
         }
     }
 
-    private static Document answer(Reply reply) {
+    private static Document answer(SoapReply reply) {
         return switch (reply) {
-            case Reply.Answer answer -> answer.document();
-            case Reply.Fault fault -> throw new Refusal(fault.text());
-            case Reply.NoAnswer none -> throw new Refusal(MSG_NO_ANSWER + " (" + none.reason() + ")");
+            case SoapReply.Answer answer -> answer.document();
+            case SoapReply.Fault fault -> throw new Refusal(fault.text());
+            case SoapReply.NoAnswer none -> throw new Refusal(MSG_NO_ANSWER + " (" + none.reason() + ")");
         };
     }
 
@@ -155,7 +155,7 @@ class GalileoPnrTicketing {
                 + "ProviderLocatorCode=\"" + escape(record.providerLocator()) + "\"/>" + commands
                 + "</univ:UniversalRecordModifyReq>";
         Document document = answer(uapi.call(account, GalileoUapi.UNIVERSAL_RECORD, request));
-        if (GalileoSoap.all(document, "AirSolutionChangedInfo").stream()
+        if (SoapXml.all(document, "AirSolutionChangedInfo").stream()
                 .anyMatch(info -> "Price".equalsIgnoreCase(info.getAttribute("ReasonCode")))) {
             throw new Refusal(MSG_PRICE);
         }
@@ -170,7 +170,7 @@ class GalileoPnrTicketing {
         if (otherwise == null) {
             throw new Refusal(MSG_CHANGED);
         }
-        int version = GalileoSoap.first(document, "UniversalRecord").map(r -> r.getAttribute("Version"))
+        int version = SoapXml.first(document, "UniversalRecord").map(r -> r.getAttribute("Version"))
                 .map(GalileoPnrReader::number).filter(v -> v > 0).orElseThrow(() -> new Refusal(MSG_CHANGED));
         return new GalileoPnr(otherwise.recordLocator(), otherwise.reservationLocator(), otherwise.providerLocator(),
                 version, otherwise.travelers(), otherwise.segments(), otherwise.fares());
@@ -329,7 +329,7 @@ class GalileoPnrTicketing {
         List<TicketOutcome.Ticket> tickets = new ArrayList<>();
         Set<String> numbers = new LinkedHashSet<>();
         Set<Integer> served = new HashSet<>();
-        for (Element etr : GalileoSoap.all(document, "ETR")) {
+        for (Element etr : SoapXml.all(document, "ETR")) {
             List<String> issued = children(etr, "Ticket").stream().map(t -> t.getAttribute("TicketNumber"))
                     .filter(n -> !n.isBlank()).toList();
             if (issued.isEmpty()) {
@@ -342,12 +342,12 @@ class GalileoPnrTicketing {
                 tickets.add(new TicketOutcome.Ticket(passenger, issued.getFirst(), plating));
             }
         }
-        List<Element> failures = GalileoSoap.all(document, "TicketFailureInfo");
+        List<Element> failures = SoapXml.all(document, "TicketFailureInfo");
         if (tickets.size() == record.travelers().size() && failures.isEmpty()) {
             return TicketOutcome.booked(null, null, null, tickets);
         }
         String messages = java.util.stream.Stream.concat(failures.stream().map(f -> f.getAttribute("Message")),
-                        GalileoSoap.all(document, "ResponseMessage").stream().map(Element::getTextContent))
+                        SoapXml.all(document, "ResponseMessage").stream().map(Element::getTextContent))
                 .map(String::trim).filter(m -> !m.isEmpty()).distinct().collect(Collectors.joining(". "));
         if (!numbers.isEmpty()) {
             return TicketOutcome.unknown("AirTicketing", "Tickets " + String.join(", ", numbers)

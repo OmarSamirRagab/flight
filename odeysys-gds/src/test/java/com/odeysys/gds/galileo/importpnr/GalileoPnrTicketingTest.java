@@ -8,6 +8,7 @@ import com.odeysys.common.connector.ImportPnrConnector.TicketOrder;
 import com.odeysys.common.flight.model.TicketOutcome;
 import com.odeysys.common.flight.model.TicketOutcome.Ticket;
 import com.odeysys.common.importpnr.model.ImportedPnr;
+import com.odeysys.gds.SoapXml;
 import com.odeysys.gds.galileo.GalileoSoap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -105,7 +106,7 @@ class GalileoPnrTicketingTest {
         // By traveler key, else by name.
         assertThat(outcome).isEqualTo(TicketOutcome.booked(null, null, null, List.of(new Ticket(4, "0774", "MS"),
                 new Ticket(1, "0771", "MS"), new Ticket(2, "0772", "MS"), new Ticket(3, "0773", "MS"))));
-        assertThat(requests).hasSize(5).allMatch(xml -> GalileoSoap.parse(xml.getBytes()).isPresent());
+        assertThat(requests).hasSize(5).allMatch(xml -> SoapXml.parse(xml.getBytes()).isPresent());
         assertThat(requests.get(0)).contains("UniversalRecordImportReq");
         assertThat(requests.get(1)).contains("Version=\"3\"", "UniversalLocatorCode=\"UR1234\"",
                 "<com:ContinuityCheckOverride Key=\"C1\">2<", "<univ:AirDelete ReservationLocatorCode=\"AR9999\" "
