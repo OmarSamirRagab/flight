@@ -29,7 +29,12 @@ class SabreImportPnrConnectorTest {
     private static final String RECORD = resource("reservation.xml");
 
     private final SabreServer server = new SabreServer();
-    private final SabreImportPnrConnector connector = new SabreImportPnrConnector(new SabreClient(server), JSON);
+    private final SabreImportPnrConnector connector = connector(server);
+
+    static SabreImportPnrConnector connector(SabreServer server) {
+        SabreClient client = new SabreClient(server);
+        return new SabreImportPnrConnector(client, new SabrePnrTicketing(client, 0), JSON);
+    }
 
     @AfterEach
     void everySessionIsClosed() {

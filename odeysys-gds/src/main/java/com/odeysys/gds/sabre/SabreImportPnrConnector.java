@@ -20,7 +20,7 @@ import static com.odeysys.gds.sabre.SabreRequests.GET_RESERVATION;
 
 /**
  * Import PNR of the supplier "Sabre": port of legacy {@code SabreConnector.getImportPNRRetrieveResult} and
- * {@code getPricingOfSelectedSegmentAfterImportPNR}. Off by default: paying an imported PNR issues real tickets.
+ * {@code getPricingOfSelectedSegmentAfterImportPNR} and {@code issueTicketForSelectedSegmentAfterImportPNR}. Off by default: paying an imported PNR issues real tickets.
  */
 @Slf4j
 @Component
@@ -31,10 +31,10 @@ public class SabreImportPnrConnector implements ImportPnrConnector {
     static final String MSG_NO_RESPONSE = "Sabre did not answer with this PNR, please try again.";
     static final String MSG_PRICING_NO_RESPONSE = "The fare could not be checked with Sabre, please try again.";
     static final String MSG_CHANGED = "The PNR was changed after it was read. Please import it again.";
-    static final String MSG_NOT_TICKETED_YET = "Ticketing an imported PNR is not available for Sabre yet.";
     private static final String AIR_PRICE = "AirPrice_Action";
 
     private final SabreClient client;
+    private final SabrePnrTicketing ticketing;
     private final JsonMapper jsonMapper;
 
     @Override
@@ -108,6 +108,7 @@ public class SabreImportPnrConnector implements ImportPnrConnector {
 
     @Override
     public TicketOutcome issue(SupplierAccount account, TicketOrder order) {
-        return TicketOutcome.failed("ERR", MSG_NOT_TICKETED_YET);
+        return ticketing.issue(account, jsonMapper.readValue(order.pnr().state(), SabrePnr.class),
+                jsonMapper.readValue(order.pricingState(), SabreFare.class), order.remarks());
     }
 }
