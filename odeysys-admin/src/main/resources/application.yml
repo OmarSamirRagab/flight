@@ -63,6 +63,7 @@ odeysys:
       root: ${FILES_ROOT}               # legacy jboss.home.dir (stored files are <root>/fstore/...)
       upload-dir: ${FILES_UPLOAD_DIR}   # legacy uplift.temp.dir.path
       store-path: /fstore/org/          # legacy tt.org.file.path
+    booking-ref-prefix: ${BOOKING_REF_PREFIX}   # legacy booking.ref.pref, the same value as the portal's
   security:
     login-attempts:
       # Must equal the legacy odeysys.loginattemp.* values of the environment (the counter in Redis is shared with

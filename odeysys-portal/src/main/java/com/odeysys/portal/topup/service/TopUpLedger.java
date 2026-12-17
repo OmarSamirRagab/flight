@@ -2,10 +2,10 @@ package com.odeysys.portal.topup.service;
 
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.financial.service.PaymentModePolicy;
-import com.odeysys.portal.topup.model.StoredTopUp;
-import com.odeysys.portal.topup.model.TopUp;
-import com.odeysys.portal.topup.repository.TopUpLedgerRepository;
-import com.odeysys.portal.topup.repository.TopUpLedgerRepository.Balances;
+import com.odeysys.common.topup.model.StoredTopUp;
+import com.odeysys.common.topup.model.TopUp;
+import com.odeysys.common.topup.repository.TopUpLedgerRepository;
+import com.odeysys.common.topup.repository.TopUpLedgerRepository.Balances;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;

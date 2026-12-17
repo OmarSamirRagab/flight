@@ -230,7 +230,7 @@ class AgencyFormSqlTest {
                 new AgencyDetailsRepository(jdbc), approvals, repository, new BCryptPasswordEncoder(4), passwordHistory,
                 new AuditLog(jdbc, JsonMapper.builder().build()),
                 new AgencyMailer(mail, new AdminProperties("https://admin.example",
-                        new AdminProperties.Mail("from@x.com", "19359", "info@x.com"), null), approvals),
+                        new AdminProperties.Mail("from@x.com", "19359", "info@x.com"), null, null), approvals),
                 mock(RepeatedRequests.class), new TransactionTemplate(new DataSourceTransactionManager(database)));
     }
 

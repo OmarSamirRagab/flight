@@ -10,9 +10,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                    request's Referer header, which a caller controls.
  * @param mail        e-mail addresses and contact details printed in e-mails
  * @param files       directories of uploaded and stored files
+ * @param bookingRefPrefix legacy {@code booking.ref.pref}: prefix of top-up references and transaction ids, as the portal's
  */
 @ConfigurationProperties("odeysys.admin")
-public record AdminProperties(String frontendUrl, Mail mail, Files files) {
+public record AdminProperties(String frontendUrl, Mail mail, Files files, String bookingRefPrefix) {
 
     /**
      * @param fromAddress       legacy {@code smtp.userName} (stored as sender in TT_TS_EMAIL_NOTIFICATION)

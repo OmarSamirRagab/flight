@@ -3,7 +3,7 @@ package com.odeysys.portal.topup.service;
 import com.odeysys.common.bookingpayment.client.AgentMarkupRefunds;
 import com.odeysys.common.bookingpayment.model.Payer;
 import com.odeysys.portal.auth.model.PortalSessionUser;
-import com.odeysys.portal.topup.model.TopUp;
+import com.odeysys.common.topup.model.TopUp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;

@@ -57,7 +57,7 @@ class AdminPasswordServiceTest {
     private final LoginAttemptService attempts = mock(LoginAttemptService.class);
     private final MailService mail = mock(MailService.class);
     private final AdminProperties properties = new AdminProperties("https://admin.example",
-            new AdminProperties.Mail("noreply@example.com", "123", "help@example.com"), null);
+            new AdminProperties.Mail("noreply@example.com", "123", "help@example.com"), null, null);
     private final AdminPasswordService service = new AdminPasswordService(repository, policy, history, passwords,
             ENCODER, attempts, mail, properties);
 

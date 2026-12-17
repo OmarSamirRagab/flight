@@ -19,6 +19,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
         "com.odeysys.common.otp",
         "com.odeysys.common.security",
         "com.odeysys.common.settings",
+        "com.odeysys.common.topup",
         "com.odeysys.common.user",
         "com.odeysys.common.web",
 })

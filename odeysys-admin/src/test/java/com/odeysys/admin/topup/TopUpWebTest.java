@@ -8,6 +8,8 @@ import com.odeysys.admin.topup.dto.TopUpActionRequest;
 import com.odeysys.admin.topup.dto.TopUpMessage;
 import com.odeysys.admin.topup.dto.TopUpRow;
 import com.odeysys.admin.topup.dto.TopUpSearchRequest;
+import com.odeysys.admin.topup.dto.AddTopUpRequest;
+import com.odeysys.admin.topup.service.AddTopUpService;
 import com.odeysys.admin.topup.service.TopUpApprovalService;
 import com.odeysys.admin.topup.service.TopUpSearchService;
 import com.odeysys.common.config.CommonInfrastructureConfig;
@@ -69,6 +71,9 @@ class TopUpWebTest {
     private TopUpApprovalService approval;
 
     @MockitoBean
+    private AddTopUpService add;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private MockHttpSession loggedIn() {
@@ -122,6 +127,27 @@ class TopUpWebTest {
         mvc.perform(get(PATH + "/payment-methods").session(session)).andExpect(content().string("[{\"code\":0,\"type\":\"bankTransfer\"},"
                 + "{\"code\":1,\"type\":\"bankDeposit\"},{\"code\":2,\"type\":\"cashDeposit\"},{\"code\":3,\"type\":\"Discount\"},"
                 + "{\"code\":4,\"type\":\"Refund\"},{\"code\":5,\"type\":\"Compensation\"},{\"code\":6,\"type\":\"qRCodeDeposit\"}]"));
+    }
+
+    @Test
+    void adds() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(add.add(any(), eq(new AddTopUpRequest(10L, "AGN20", 400.0, "doc-uuid", "Admin-12345", "hello", 0)), eq(session.getId())))
+                .thenReturn(new TopUpMessage("Your Top up has been processed successfully and send for approval!!"));
+        mvc.perform(json(post(PATH + "/"), """
+                        {"branchId": 10, "agencyId": "AGN20", "amount": "400", "receiptNumber": "Admin-12345", "paymentType": 0,
+                         "remarks": "hello", "docId": "doc-uuid"}""").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"message\":\"Your Top up has been processed successfully and send for approval!!\"}"));
+        for (String body : List.of("{\"agencyId\":\"AGN20\",\"amount\":1,\"receiptNumber\":\"A\",\"paymentType\":0,\"docId\":\"d\"}",
+                "{\"branchId\":10,\"receiptNumber\":\"A\",\"paymentType\":0,\"docId\":\"d\"}",
+                "{\"branchId\":10,\"amount\":1,\"paymentType\":0,\"docId\":\"d\"}",
+                "{\"branchId\":10,\"amount\":1,\"receiptNumber\":\"A\",\"docId\":\"d\"}",
+                "{\"branchId\":10,\"amount\":1,\"receiptNumber\":\"A\",\"paymentType\":0}",
+                "{\"branchId\":10,\"amount\":1,\"receiptNumber\":\"" + "x".repeat(21) + "\",\"paymentType\":0,\"docId\":\"d\"}")) {
+            mvc.perform(json(post(PATH + "/"), body).session(session)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(json(post(PATH + "/"), "{}")).andExpect(status().isTemporaryRedirect());
     }
 
     @Test

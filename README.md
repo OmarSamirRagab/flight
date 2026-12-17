@@ -161,13 +161,13 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
-| Top-ups (`/Admin2/topup`) | `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
+| Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
 origins) as the portal, plus `ADMIN_FRONTEND_URL` (reset links and e-mail images) and the
-portal's `FILES_ROOT` and `FILES_UPLOAD_DIR` (both required; agency files go to `<FILES_ROOT>/fstore/org/`); see
+portal's `BOOKING_REF_PREFIX`, `FILES_ROOT` and `FILES_UPLOAD_DIR` (all required; agency files go to `<FILES_ROOT>/fstore/org/`); see
 `odeysys-admin/src/main/resources/application.yml`.
 
 Differences from legacy: a refused login is 401 and an expired password 403 with the `ApiError` body (as legacy
@@ -243,7 +243,13 @@ still to be paid online was credited, even by a rejection), an unknown one or on
 the wallet are locked, so two approvals at once credit once (legacy could credit twice). `SETTLEMENT_DETAILS` keeps the
 credit that was really paid (legacy wrote another amount when the top-up balance helped to pay). A failed approval is
 logged, not mailed. The list shows every top-up once, finds both spellings of a payment type (`bankTransfer`,
-`BANK_TRANSFER`), and ignores a blank payment mode. Not ported yet: adding a top-up (`POST`), `check-status` (Fawry), and
+`BANK_TRANSFER`), and ignores a blank payment mode. Adding one writes the rows of the portal's cash top-up (the SQL is shared
+in `common.topup`), in one transaction with the wallet locked: a second top-up with the same receipt number for the same
+agency or branch is 409 unless the first was rejected (a double click made two in legacy); a branch that is not the user's,
+or an agency not of that branch, is 403 (legacy 409); an amount of 0 or less, or a missing or unknown payment type, is 400
+(legacy saved or failed with 500). Not ported: the two legacy mails of a new top-up ("Approve Top UP" with the receipt to
+finance, and the creation mail); the receipt is stored under `<store path>TopUp/<yyyy>/<MM>/<order id>/` with its upload
+name. Needs `BOOKING_REF_PREFIX`, the same as the portal. Not ported yet: `check-status` (Fawry) and
 the receipt endpoints (`receipt/read`, `downloadReceiptExcel`, `downloadReceiptsExcel`), which no released frontend calls.
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.

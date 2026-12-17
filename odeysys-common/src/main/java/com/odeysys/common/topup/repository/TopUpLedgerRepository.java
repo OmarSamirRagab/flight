@@ -1,7 +1,7 @@
-package com.odeysys.portal.topup.repository;
+package com.odeysys.common.topup.repository;
 
-import com.odeysys.portal.topup.model.StoredTopUp;
-import com.odeysys.portal.topup.model.TopUp;
+import com.odeysys.common.topup.model.StoredTopUp;
+import com.odeysys.common.topup.model.TopUp;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;

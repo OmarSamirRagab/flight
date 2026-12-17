@@ -2,15 +2,18 @@ package com.odeysys.admin.topup.controller;
 
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.common.repository.EnumValueRepository.EnumValue;
+import com.odeysys.admin.topup.dto.AddTopUpRequest;
 import com.odeysys.admin.topup.dto.TopUpActionRequest;
 import com.odeysys.admin.topup.dto.TopUpMessage;
 import com.odeysys.admin.topup.dto.TopUpRow;
 import com.odeysys.admin.topup.dto.TopUpSearchRequest;
 import com.odeysys.admin.topup.model.TopUpPaymentType;
+import com.odeysys.admin.topup.service.AddTopUpService;
 import com.odeysys.admin.topup.service.TopUpApprovalService;
 import com.odeysys.admin.topup.service.TopUpSearchService;
 import com.odeysys.common.web.PaginatedResponse;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,6 +35,14 @@ public class TopUpController {
 
     private final TopUpSearchService searchService;
     private final TopUpApprovalService approvalService;
+    private final AddTopUpService addService;
+
+    /** A cash top-up for an agency or a branch, sent for approval. */
+    @PostMapping
+    public TopUpMessage add(@AuthenticationPrincipal AdminSessionUser user, @RequestBody @Valid AddTopUpRequest request,
+                            HttpSession session) {
+        return addService.add(user, request, session.getId());
+    }
 
     @PostMapping("/search")
     public PaginatedResponse<TopUpRow> search(@AuthenticationPrincipal AdminSessionUser user,

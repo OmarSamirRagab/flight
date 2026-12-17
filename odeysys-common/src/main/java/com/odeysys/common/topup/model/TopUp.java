@@ -1,4 +1,4 @@
-package com.odeysys.portal.topup.model;
+package com.odeysys.common.topup.model;
 
 /** What a started top-up created. */
 public record TopUp(long orderPk, String orderId, long topUpId, String tpRefNo, long transactionPk,
