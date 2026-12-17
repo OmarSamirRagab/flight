@@ -5,6 +5,8 @@ import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
 import com.odeysys.admin.report.dto.DailySalesRow;
+import com.odeysys.admin.report.dto.FinanceReportRequest;
+import com.odeysys.admin.report.dto.FinanceReportRow;
 import com.odeysys.admin.report.dto.QuotationReportRequest;
 import com.odeysys.admin.report.dto.QuotationReportRow;
 import com.odeysys.admin.report.dto.ReleasedPnrRow;
@@ -21,6 +23,7 @@ import com.odeysys.admin.report.dto.TotalDueRow;
 import com.odeysys.admin.report.service.AgencyCategoryService;
 import com.odeysys.admin.report.service.BookingReportService;
 import com.odeysys.admin.report.service.DailySalesService;
+import com.odeysys.admin.report.service.FinanceReportService;
 import com.odeysys.admin.report.service.QuotationReportService;
 import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.SalesService;
@@ -58,6 +61,7 @@ public class ReportController {
     private final TransferPnrService transfers;
     private final DailySalesService dailySales;
     private final AgencyCategoryService categories;
+    private final FinanceReportService finance;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -202,5 +206,20 @@ public class ReportController {
     @GetMapping("/agency-assigment")
     public List<AgencyCategory> agencyCategories(@RequestParam String agencyCode) {
         return categories.of(agencyCode);
+    }
+
+    @PostMapping("/financeReport")
+    public PaginatedResponse<FinanceReportRow> finance(@AuthenticationPrincipal AdminSessionUser user,
+                                                       @RequestBody @Valid FinanceReportRequest request,
+                                                       @RequestParam(required = false) Integer page,
+                                                       @RequestParam(required = false) Integer size) {
+        return finance.search(user, request, page, size);
+    }
+
+    /** Every row as Finance_Report.csv in a zip. */
+    @PostMapping("/downloadFinanceReport")
+    public void downloadFinance(@AuthenticationPrincipal AdminSessionUser user,
+                                @RequestBody @Valid FinanceReportRequest request, HttpServletResponse response) {
+        finance.download(user, request, response);
     }
 }

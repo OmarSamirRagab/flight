@@ -4,6 +4,8 @@ import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.report.controller.ReportController;
 import com.odeysys.admin.report.dto.AgencyCategory;
+import com.odeysys.admin.report.dto.FinanceReportRow;
+import com.odeysys.admin.report.service.FinanceReportService;
 import com.odeysys.admin.report.dto.BookingReportRequest;
 import com.odeysys.admin.report.dto.BookingReportRow;
 import com.odeysys.admin.report.dto.DailySalesRow;
@@ -59,6 +61,7 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -116,6 +119,9 @@ class ReportWebTest {
     private DailySalesService dailySales;
 
     @MockitoBean
+    private FinanceReportService finance;
+
+    @MockitoBean
     private AgencyCategoryService categories;
 
     @MockitoBean
@@ -139,7 +145,7 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
-                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport", "/transfer-pnr", "/transfer-pnr/export")) {
+                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport", "/transfer-pnr", "/transfer-pnr/export", "/financeReport", "/downloadFinanceReport")) {
             mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         }
         mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
@@ -397,5 +403,26 @@ class ReportWebTest {
                         + "\"ASSIGNED_ATTRIBUTES\":[{\"CATEGORY_ATTRIBUTE_ID\":11,\"ATTRIBUTE_NAME\":\"Gold\"},"
                         + "{\"CATEGORY_ATTRIBUTE_ID\":12,\"ATTRIBUTE_NAME\":\"Silver\"}]}]"));
         mvc.perform(get(PATH + "/agency-assigment").session(session)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void searchesAndDownloadsTheFinanceReport() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = "{\"branchIds\":[10],\"agencyIds\":[-11],\"dateType\":0,\"fromDate\":\"2026-01-01\","
+                + "\"toDate\":\"2026-01-31\",\"cabinClass\":[],\"supplierIds\":[]}";
+        when(finance.search(any(), any(), eq(2), eq(20))).thenReturn(new PaginatedResponse<>(List.of(new FinanceReportRow(
+                "Cairo", "Nile", "FB1", "", "Adam Doe", "2026-01-10 10:22:33.0", "2026-02-01", 1, "Sam", "S", 0, 1, "",
+                "AGN11", "null", "")), 31));
+        mvc.perform(json(post(PATH + "/financeReport?page=2&size=20"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"branchName\":\"Cairo\",\"agencyName\":\"Nile\","
+                        + "\"bookingRefNo\":\"FB1\",\"invoiceNo\":\"\",\"clientName\":\"Adam Doe\","
+                        + "\"bookingDate\":\"2026-01-10 10:22:33.0\",\"startDate\":\"2026-02-01\",\"noOfPax\":1,"
+                        + "\"agentName\":\"Sam\",\"status\":\"S\",\"productType\":0,\"clientType\":1,\"refundDate\":\"\","
+                        + "\"agencyCode\":\"AGN11\",\"supplierPaymentMode\":\"null\",\"refundMode\":\"\"}],\"total\":31}"));
+        mvc.perform(json(post(PATH + "/financeReport"), "{\"branchIds\":[10],\"fromDate\":\"01/01/2026\","
+                + "\"toDate\":\"2026-01-31\"}").session(session)).andExpect(status().isBadRequest());
+        mvc.perform(json(post(PATH + "/downloadFinanceReport"), body).session(session)).andExpect(status().isOk());
+        verify(finance).download(any(), any(), any());
     }
 }

@@ -162,7 +162,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
-| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment` (each spreadsheet holds every row) |
+| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment`, `POST financeReport`, `POST downloadFinanceReport` (.csv in a zip; each spreadsheet holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -296,6 +296,15 @@ branches, 500 for others), a group without organization gives no rows (legacy 50
 title, header, widths and cell types; the export ignores `page` and `size` (the frontend sends "undefined").
 Agency assignment: plain SQL in place of procedure `GET_ORGANIZATION_ASSIGNED_ATTRIBUTES_DETAILS`, same JSON including
 `valueForExcel`; categories and attributes ordered by id (legacy had no order). As in legacy, any agency code.
+Finance: calls legacy's procedure `FINANCE_REPORT` as legacy did, so each call still logs a row in `LOG_REPORT_HIT` and
+writes temporary tables; the rows and amounts are the procedure's. Scoped like the other reports; -11 agencies is "ALL",
+no agency the branches' own bookings, as legacy. As in legacy the procedure ignores every filter but the branches,
+agencies, date type and from/to days. Differences: the page offset uses `size` (legacy always 10 a page), page 0 or less
+is the first page (legacy failed with 500), a branch or agency without an organization code gives no rows without
+calling the procedure (legacy did so only for users limited to branches; others got every organization), a missing
+booking or travel date is null (legacy 500), the CSV is UTF-8 (legacy the server's default charset), and an empty
+download is a zip holding the header only (legacy sent 0 bytes). Values keep legacy's text: "null" for a missing value,
+`Double.toString` amounts (1.0E7 from ten million up).
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

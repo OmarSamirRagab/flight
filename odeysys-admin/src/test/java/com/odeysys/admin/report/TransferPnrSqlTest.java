@@ -5,6 +5,7 @@ import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.TransferPnrRequest;
 import com.odeysys.admin.report.dto.TransferPnrRow;
 import com.odeysys.admin.report.repository.AgencyCategoryRepository;
+import com.odeysys.admin.report.repository.FinanceReportRepository;
 import com.odeysys.admin.report.repository.ReportOwners;
 import com.odeysys.admin.report.repository.ReportScopeRepository;
 import com.odeysys.admin.report.repository.TransferPnrRepository;
@@ -41,6 +42,7 @@ class TransferPnrSqlTest {
     private EmbeddedDatabase database;
     private TransferPnrService transfers;
     private AgencyCategoryService categories;
+    private FinanceReportRepository finance;
 
     @BeforeEach
     void createTables() {
@@ -87,6 +89,7 @@ class TransferPnrSqlTest {
                 .forEach(sql -> jdbc.sql(sql).update());
         transfers = new TransferPnrService(new TransferPnrRepository(jdbc), new ReportScopeService(new ReportScopeRepository(jdbc)));
         categories = new AgencyCategoryService(new AgencyCategoryRepository(jdbc));
+        finance = new FinanceReportRepository(jdbc, new org.springframework.jdbc.core.JdbcTemplate(database));
     }
 
     @AfterEach
@@ -152,5 +155,12 @@ class TransferPnrSqlTest {
         assertThat(categories.of("AGN21")).extracting(AgencyCategory::valueForExcel).containsExactly("Silver");
         assertThat(categories.of("AGN31")).isEmpty();
         assertThat(categories.of("")).isEmpty();
+    }
+
+    @Test
+    void findsTheFinanceReportsOrganizationCodes() {
+        assertThat(finance.findCodes(List.of(30, 10, 11), 2)).containsExactly("BRN10", "BRN30");
+        assertThat(finance.findCodes(List.of(32, 31, 10), 3)).containsExactly("AGN31", "AGN32");
+        assertThat(finance.findCodes(List.of(), 2)).isEmpty();
     }
 }
