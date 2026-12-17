@@ -152,6 +152,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Login (`/Admin2`) | `POST loginAction`, `GET logout`, `GET userDetails`, `GET userRolePermission` |
 | OTP step (`/Admin2/otp`) | `POST send`, `POST verify`, `POST resend` (switch: `TT_TS_SETTINGS` `OTP_ADMIN_STATUS`, not the portal's `OTP_STATUS`) |
 | Passwords | `POST /Admin2/changePassword/`, `POST /Admin2/expirePassword`, `GET /Admin2/checkCredentials`, `POST /Admin2/resetPassword`, `POST /Admin2/resetPasswordDetails`, `GET /settings/password` |
+| Departments (`/Admin2/department`) | `GET searchDepartmentResult`, `GET {id}`, `GET getQueueList`, `GET check-duplicate`, `POST`, `PUT {id}`, `PATCH approveOrReject/{id}`, `PATCH activateOrDeactivate/{id}`, `DELETE deleteDepartment/{id}` (soft delete) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
@@ -167,6 +168,11 @@ Passwords: change-password acts only on the logged-in user (legacy trusted the b
 change needs the session whose login answered "expired" (legacy kept the plaintext password in the session, and
 failed with a 500 without it; now 401) and also records the password history; reset links use `ADMIN_FRONTEND_URL`
 (legacy: the Referer header); a reset checks the link before the password rules and closes every open link.
+Departments: `activateOrDeactivate` takes only 0 and 1 (legacy stored any number, so -1 deleted a department without the
+staff check) and `approveOrReject` only 1 and 2 (legacy rejected on any other number), otherwise 400; a deleted
+department can no longer be updated (legacy brought it back); a failed write is a 500 (legacy answered 201 or 204);
+`%` and `_` in the searched name are plain characters. New rows take their id from `TT_SEQUENCES` `CONTENT_ID`, the
+counter legacy uses.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
 packages need beans only the portal provides. Add a package there when an admin feature needs it.
