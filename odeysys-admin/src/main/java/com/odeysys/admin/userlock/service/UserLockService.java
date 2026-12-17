@@ -1,5 +1,7 @@
 package com.odeysys.admin.userlock.service;
 
+import com.odeysys.admin.agency.model.AgencyScope;
+import com.odeysys.admin.agent.repository.AgentRepository;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.common.audit.AuditAction;
 import com.odeysys.admin.common.audit.AuditLog;
@@ -36,6 +38,7 @@ public class UserLockService {
 
     private final UserRepository users;
     private final StaffRepository staff;
+    private final AgentRepository agents;
     private final UserOtpRepository otps;
     private final LoginAttemptService loginAttempts;
     private final AuditLog auditLog;
@@ -69,12 +72,13 @@ public class UserLockService {
         return loginAttempts.isLocked(id) || otp.filter(row -> row.isLockedAt(LocalDateTime.now())).isPresent();
     }
 
-    /** Any agent, but only the staff the logged-in user can open; a super admin reaches everybody. */
+    /** Only the staff and agents the logged-in user can open; a super admin reaches everybody. */
     private User require(AdminSessionUser user, int id) {
         return users.findById(id)
-                .filter(target -> target.getUserType() == User.TYPE_AGENT
-                        || user.getUserType() == UserType.SUPER_ADMIN
-                        || staff.find(id, StaffScope.of(user)).isPresent())
+                .filter(target -> user.getUserType() == UserType.SUPER_ADMIN
+                        || (target.getUserType() == User.TYPE_AGENT
+                        ? agents.find(id, AgencyScope.of(user)).isPresent()
+                        : staff.find(id, StaffScope.of(user)).isPresent()))
                 .orElseThrow(() -> new NotFoundException("User with id " + id + " not found."));
     }
 }

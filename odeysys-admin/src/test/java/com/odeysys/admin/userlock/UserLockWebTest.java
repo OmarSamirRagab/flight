@@ -1,5 +1,8 @@
 package com.odeysys.admin.userlock;
 
+import com.odeysys.admin.agency.model.AgencyScope;
+import com.odeysys.admin.agent.repository.AgentRepository;
+import com.odeysys.admin.agent.repository.AgentRepository.AgentRecord;
 import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.common.audit.AuditAction;
 import com.odeysys.admin.common.audit.AuditLog;
@@ -81,6 +84,9 @@ class UserLockWebTest {
     private StaffRepository staff;
 
     @MockitoBean
+    private AgentRepository agents;
+
+    @MockitoBean
     private UserOtpRepository otps;
 
     @MockitoBean
@@ -159,8 +165,12 @@ class UserLockWebTest {
     }
 
     @Test
-    void unlocksAnAgentLockedByOtpForAnyAdmin() throws Exception {
+    void unlocksAnAgentOfTheOwnBranches() throws Exception {
         otpLocked();
+        when(agents.find(anyInt(), any())).thenReturn(Optional.empty());
+        unlock(BRANCH_ADMIN, AGENT).andExpect(status().isNotFound());
+
+        when(agents.find(AGENT, new AgencyScope(9))).thenReturn(Optional.of(new AgentRecord("AGN1:e", "n", "e", "p", true)));
         unlock(BRANCH_ADMIN, AGENT).andExpect(content().string(UNLOCKED));
         verify(auditLog).record(any(), eq(AuditAction.UNLOCK),
                 eq(new AuditLog.Subject(AuditModule.AGENT, AGENT, "Name30")), eq(1));

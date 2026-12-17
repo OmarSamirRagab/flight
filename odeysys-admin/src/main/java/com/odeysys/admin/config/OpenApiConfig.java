@@ -23,7 +23,7 @@ public class OpenApiConfig {
 
     private static final String[] COMPANY_PATHS = {"/Admin2/department/**", "/Admin2/role/**", "/Admin2/Staff/**",
             "/Admin2/lookup/**", "/Admin2/operatingCountry/**", "/Master2/Branch/**",
-            "/Admin2/UserLockManager/**"};
+            "/Admin2/UserLockManager/**", "/Admin2/agency/**", "/userManagement2/agent/**"};
 
     @Bean
     OpenAPI adminOpenApi() {

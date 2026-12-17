@@ -157,6 +157,8 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Staff (`/Admin2/Staff`) | `POST search`, `GET {id}`, `GET isUserNameExist`, `GET isEmailExist`, `POST`, `PUT {id}`, `PUT approve-reject/{id}`, `PUT enable-disable/{id}` |
 | Drop-downs of the staff pages | `GET /Admin2/lookup/userTypeList`, `GET /Admin2/lookup/userRoles`, `GET /Admin2/operatingCountry`, `GET /Master2/Branch/lookup/branches`, `POST /Master2/Branch/operatingCountry` |
 | User lock (`/Admin2/UserLockManager`) | `GET checkStatus?id`, `PATCH unlockUser?id` (staff and agents) |
+| Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
+| Agencies (`/Admin2/agency`) | `POST search` only |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
 legacy), `NDC_MESSAGING_*`, `MAIL_FROM_ADDRESS`, `MAIL_ADMIN_CONTACT_*` and `ALLOWED_ORIGINS` (the admin frontend's
@@ -192,8 +194,16 @@ transaction; `CHANGES` holds the fields of `GET {id}`, not the legacy entity dum
 Drop-downs: `POST /Master2/Branch/operatingCountry` answers an empty list for no countries (legacy 500) and sorts by name.
 User lock: `checkStatus` answers "locked" for a password lock or an OTP lock (legacy only when both were on, though
 `unlockUser` acted on either); staff outside the user's own list and unknown ids are 404 (legacy: any id, and a 500);
-a user without a `TT_USER_OTP` row can be checked and unlocked (legacy 500). Any admin can still unlock any agent, as
-in legacy; narrow it when the agent pages are ported. Unlock and its audit row are one transaction.
+a user without a `TT_USER_OTP` row can be checked and unlocked (legacy 500). Agents are limited like the agent pages
+below. Unlock and its audit row are one transaction.
+Agents and agencies: users other than super admins and company staff only reach the agencies of their own branches and
+those agencies' agents, otherwise 404 or an empty list (legacy limited only the agency search, and not when a branch was
+sent or the user had none); ids that are not agents are 404. An agency owner has no `TT_TS_AGENT_STAFF` row: the list now
+shows their real status (legacy always active) and the status change works for them (legacy answered 204, wrote the
+audit row and changed nothing); `DISABLE_SIGNIN` still follows the approval of the agency. Changing an e-mail or phone
+updates the agency's owner contact only when the agent is the owner (legacy: for any agent), and for other agents the
+copy the portal shows (`TT_TS_AGENT_STAFF`, legacy left it old). Only a super admin can change an agent: 403 (legacy
+500); invalid data is 400 (legacy 500). The search binds its values (legacy concatenated them).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
