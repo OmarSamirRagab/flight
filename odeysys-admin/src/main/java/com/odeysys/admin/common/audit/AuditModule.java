@@ -1,0 +1,14 @@
+package com.odeysys.admin.common.audit;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/** {@code TT_ENUM_VALUES} {@code NDC_AUDIT_LOG_MODULE}; add a module when its feature is ported. */
+@Getter
+@RequiredArgsConstructor
+public enum AuditModule {
+    STAFF(17, "Staff");
+
+    private final int code;
+    private final String label;
+}

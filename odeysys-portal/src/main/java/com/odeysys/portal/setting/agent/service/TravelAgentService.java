@@ -3,6 +3,7 @@ package com.odeysys.portal.setting.agent.service;
 import com.odeysys.common.error.legacy.LegacyApiException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.messaging.service.MailService;
+import com.odeysys.common.security.password.PasswordGenerator;
 import com.odeysys.common.web.PaginatedResponse;
 import com.odeysys.portal.auth.model.AgentRoles;
 import com.odeysys.portal.auth.model.PortalSessionUser;
@@ -22,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
 import java.math.BigDecimal;
-import java.security.SecureRandom;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -30,7 +30,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -57,7 +56,6 @@ public class TravelAgentService {
     private static final Pattern NAME = Pattern.compile("^[-_a-zA-Z]+(\\s+[-_a-zA-Z]+)*$");
     private static final Pattern DIGITS = Pattern.compile("^\\d+$");
     private static final DateTimeFormatter JOINING_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final TravelAgentRepository repository;
     private final PasswordEncoder passwordEncoder;
@@ -114,7 +112,7 @@ public class TravelAgentService {
     public void create(PortalSessionUser user, AgentRequest request) {
         AgentRoles.requireAgencyManager(user);
         Validated input = validate(user, request, null);
-        String password = newPassword();
+        String password = PasswordGenerator.generate();
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         Number key = repository.insertUser(alias(user, input.email()), passwordEncoder.encode(password),
                 input.code() + "-" + input.phone(), input.phone2(), input.email(), input.name(), now);
@@ -288,28 +286,6 @@ public class TravelAgentService {
     }
 
     // ---------------------------------------------------------------- welcome e-mail
-
-    /** 6-10 characters with at least one capital, two digits and one special character (legacy rule). */
-    private static String newPassword() {
-        String upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-        String lower = "abcdefghijkmnpqrstuvwxyz";
-        String digits = "23456789";
-        String special = "!@#$%^&*";
-        int length = 8 + RANDOM.nextInt(3);
-        List<Character> chars = new ArrayList<>();
-        chars.add(upper.charAt(RANDOM.nextInt(upper.length())));
-        chars.add(digits.charAt(RANDOM.nextInt(digits.length())));
-        chars.add(digits.charAt(RANDOM.nextInt(digits.length())));
-        chars.add(special.charAt(RANDOM.nextInt(special.length())));
-        String all = upper + lower + digits;
-        while (chars.size() < length) {
-            chars.add(all.charAt(RANDOM.nextInt(all.length())));
-        }
-        Collections.shuffle(chars, RANDOM);
-        StringBuilder password = new StringBuilder();
-        chars.forEach(password::append);
-        return password.toString();
-    }
 
     /**
      * Legacy {@code agentActivation.html}: the new agent gets the login and initial password, the agency's first
