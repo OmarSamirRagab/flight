@@ -37,6 +37,8 @@ class TransferPnrServiceTest {
     private TransferPnrRequestWriter writer;
     private PayAfterHoldService payAfterHold;
     private HeldBookingRepository heldBookings;
+    private com.odeysys.common.flight.repository.PayAfterHoldQuoteStore quotes;
+    private TransferPnrPayStarter payStarter;
     private TransferPnrService service;
 
     @BeforeEach
@@ -45,7 +47,9 @@ class TransferPnrServiceTest {
         writer = mock(TransferPnrRequestWriter.class);
         payAfterHold = mock(PayAfterHoldService.class);
         heldBookings = mock(HeldBookingRepository.class);
-        service = new TransferPnrService(repository, writer, payAfterHold, heldBookings);
+        quotes = mock(com.odeysys.common.flight.repository.PayAfterHoldQuoteStore.class);
+        payStarter = mock(TransferPnrPayStarter.class);
+        service = new TransferPnrService(repository, writer, payAfterHold, heldBookings, quotes, payStarter);
         when(repository.pnrExists("ABC123")).thenReturn(true);
         when(repository.findBooking("ABC123")).thenReturn(Optional.of(
                 new TransferPnrRepository.PnrBooking("REF1", "BR1", "AGN1", 3, "AJet")));
@@ -262,5 +266,82 @@ class TransferPnrServiceTest {
                 .isInstanceOf(LegacyMessageException.class).hasMessage(TransferPnrService.MSG_PNR_NOT_FOUND);
         assertThatThrownBy(() -> service.updateStatus(NO_OPTION, "ABC123", TransferPnrRepository.CANCELLED))
                 .isInstanceOf(LegacyErrorModelException.class);
+    }
+
+    // ---------------------------------------------------------------- pay
+
+    private static final com.odeysys.common.bookingpayment.model.Payer TARGET_PAYER =
+            new com.odeysys.common.bookingpayment.model.Payer(8, 3, "AGN2", "EGP", 1, 1, 2, "ODY", "s", "n");
+    private static final TransferPnrRepository.NewOwner NEW_OWNER =
+            new TransferPnrRepository.NewOwner("AGN2", "BR2", 8, "agent@agn2.example", "EGP");
+
+    private TransferPnrRepository.TransferRequest payable() {
+        HeldBookingRepository.Book book = viewable("EGP");
+        when(book.id()).thenReturn(200L);
+        when(book.bookingRef()).thenReturn("REF1");
+        when(quotes.find("TTOK", "AGN2", 8)).thenReturn(Optional.of(
+                new com.odeysys.common.flight.repository.PayAfterHoldQuoteStore.Quote(8, "AGN2", 200, null,
+                        BigDecimal.ZERO)));
+        TransferPnrRepository.TransferRequest request = new TransferPnrRepository.TransferRequest(5, "REF1", "ABC123",
+                "AGN1", "AGN2", 0, LocalDateTime.of(2026, 12, 1, 10, 0));
+        when(repository.findPendingByBookingRef("REF1")).thenReturn(Optional.of(request));
+        return request;
+    }
+
+    private PayAfterHoldService.Paid pay(TransferPnrService.Caller caller) {
+        return service.pay(caller, NEW_OWNER, SEARCHER, TARGET_PAYER, "TTOK",
+                com.odeysys.common.bookingpayment.model.PaymentMode.WALLET, BigDecimal.ZERO, null, null);
+    }
+
+    @Test
+    void theTargetPaysAndItsStartClaimsTheRequestAndTakesTheBookingOver() {
+        TransferPnrRepository.TransferRequest request = payable();
+        PayAfterHoldService.Paid paid = new PayAfterHoldService.Paid("ORD", "REF1", "ODY-TR2", null);
+        org.mockito.ArgumentCaptor<PayAfterHoldService.Start> start =
+                org.mockito.ArgumentCaptor.forClass(PayAfterHoldService.Start.class);
+        when(payAfterHold.payQuoted(eq(SEARCHER), same(TARGET_PAYER), eq("TTOK"), eq(200L), any(), any(), any(),
+                any(), start.capture())).thenReturn(paid);
+
+        assertThat(pay(TARGET)).isSameAs(paid);
+
+        start.getValue().start(TARGET_PAYER, null, null, BigDecimal.ZERO, null, null, BigDecimal.ZERO);
+        verify(payStarter).start(same(request), same(NEW_OWNER), same(TARGET_PAYER), any(), any(),
+                eq(BigDecimal.ZERO), any(), any(), eq(BigDecimal.ZERO));
+    }
+
+    @Test
+    void onlyTheTargetAgencyPays() {
+        payable();
+        var quote = quotes.find("TTOK", "AGN2", 8);
+        for (TransferPnrService.Caller caller : new TransferPnrService.Caller[]{
+                new TransferPnrService.Caller(7, 3, "AGN1", "BR1", true), OTHER,
+                new TransferPnrService.Caller(8, 2, "AGN2", "BR2", true)}) {
+            when(quotes.find("TTOK", caller.agencyCode(), 8)).thenReturn(quote);
+            assertThatThrownBy(() -> service.pay(caller, NEW_OWNER, new FlightSearchService.Searcher(11, 12,
+                    caller.agencyCode(), 8, "EGP", null, "64", 1, 2), TARGET_PAYER, "TTOK",
+                    com.odeysys.common.bookingpayment.model.PaymentMode.WALLET, BigDecimal.ZERO, null, null))
+                    .isInstanceOf(com.odeysys.common.error.exception.BookingFailedException.class)
+                    .hasMessage(TransferPnrService.MSG_NOT_YOURS);
+        }
+        when(repository.findPendingByBookingRef("REF1")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> pay(TARGET)).hasMessage(TransferPnrService.MSG_NOT_YOURS);
+        when(quotes.find("TTOK", "AGN2", 8)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> pay(TARGET)).isInstanceOfSatisfying(LegacyErrorModelException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(410));
+        assertThatThrownBy(() -> pay(new TransferPnrService.Caller(8, 3, "AGN2", "BR2", false)))
+                .isInstanceOfSatisfying(LegacyErrorModelException.class, e -> assertThat(e.getStatus()).isEqualTo(401));
+        verify(payAfterHold, never()).payQuoted(any(), any(), any(), org.mockito.ArgumentMatchers.anyLong(), any(),
+                any(), any(), any(), any());
+    }
+
+    @Test
+    void aBookingInAnotherCurrencyIsRefusedBeforeAnythingIsCharged() {
+        payable();
+        HeldBookingRepository.Book usd = viewable("USD");
+        when(usd.id()).thenReturn(200L);
+        when(usd.bookingRef()).thenReturn("REF1");
+        assertThatThrownBy(() -> pay(TARGET)).hasMessage(TransferPnrService.MSG_CURRENCY);
+        verify(payAfterHold, never()).payQuoted(any(), any(), any(), org.mockito.ArgumentMatchers.anyLong(), any(),
+                any(), any(), any(), any());
     }
 }

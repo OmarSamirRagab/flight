@@ -60,7 +60,9 @@ class TransferPnrPortalServiceTest {
         when(passengers.load(eq("REF1"), eq("AGN1"), any(), anyInt(), anyInt()))
                 .thenReturn(new BookedPassengersService.Result(List.of(), info));
 
-        TransferPnrViewResponse view = new TransferPnrPortalService(service, mapper, passengers)
+        TransferPnrViewResponse view = new TransferPnrPortalService(service, mapper, passengers,
+                mock(com.odeysys.portal.financial.service.PaymentModePolicy.class),
+                mock(BookingPaymentPortalService.class), mock(HoldBookingPortalService.class))
                 .view(USER, caller, "ABC123");
 
         // 132.40 + agency 7 - discount 4 + extras 10, whole amount
@@ -70,5 +72,55 @@ class TransferPnrPortalServiceTest {
         assertThat(view.transferDate()).isEqualTo("2026-12-01 10:00:00.0");
         assertThat(view.passengerInfo()).isSameAs(info);
         assertThat(view.flightResponse()).isSameAs(flight);
+    }
+
+    @Test
+    void theTargetPaysAsTheNewOwnerWithItsOwnPayer() {
+        TransferPnrService service = mock(TransferPnrService.class);
+        com.odeysys.portal.financial.service.PaymentModePolicy modes =
+                mock(com.odeysys.portal.financial.service.PaymentModePolicy.class);
+        when(modes.chargePercent(any(), anyInt(), any())).thenReturn(0.0);
+        HoldBookingPortalService hold = mock(HoldBookingPortalService.class);
+        when(hold.agent(any())).thenReturn(new com.odeysys.common.flight.model.BookingAgent(8, "AGN2", null, "BR2",
+                null, "21", "22", null, null, 21, 22, null, "ODY", "node1"));
+        TransferPnrPortalService portal = new TransferPnrPortalService(service, mock(SearchResponseMapper.class),
+                mock(BookedPassengersService.class), modes, mock(BookingPaymentPortalService.class), hold);
+        PortalSessionUser user = PortalSessionUser.builder().userId(8).userType(3).agencyCode("AGN2")
+                .branchCode("BR2").email("agent@agn2.example").agencyCurrency("EGP").agentId("21").branchId("22")
+                .transferPnr(true).build();
+        TransferPnrService.Caller caller = new TransferPnrService.Caller(8, 3, "AGN2", "BR2", true);
+        when(service.pay(eq(caller), any(), any(), any(), eq("TTOK"), any(), any(), any(), any())).thenReturn(
+                new PayAfterHoldService.Paid("ORD", "REF1", "ODY-TR2", null));
+
+        var response = portal.pay(user, caller, " TTOK ", new com.odeysys.portal.transferpnr.dto.PayTransferRequest(
+                new com.odeysys.portal.booking.dto.BookAndPayRequest.PaymentChoice(2, 0.0), null, null), "sess");
+
+        assertThat(response.orderId()).isEqualTo("ORD");
+        org.mockito.ArgumentCaptor<TransferPnrRepository.NewOwner> owner =
+                org.mockito.ArgumentCaptor.forClass(TransferPnrRepository.NewOwner.class);
+        org.mockito.ArgumentCaptor<com.odeysys.common.bookingpayment.model.Payer> payer =
+                org.mockito.ArgumentCaptor.forClass(com.odeysys.common.bookingpayment.model.Payer.class);
+        org.mockito.Mockito.verify(service).pay(eq(caller), owner.capture(), any(), payer.capture(), eq("TTOK"),
+                eq(com.odeysys.common.bookingpayment.model.PaymentMode.WALLET), any(), any(), any());
+        assertThat(owner.getValue()).isEqualTo(new TransferPnrRepository.NewOwner("AGN2", "BR2", 8,
+                "agent@agn2.example", "EGP"));
+        assertThat(payer.getValue().userId()).isEqualTo(8);
+        assertThat(payer.getValue().currency()).isEqualTo("EGP");
+    }
+
+    @Test
+    void aPaymentWithoutTokenOrMethodIsRefused() {
+        TransferPnrService service = mock(TransferPnrService.class);
+        TransferPnrPortalService portal = new TransferPnrPortalService(service, mock(SearchResponseMapper.class),
+                mock(BookedPassengersService.class), mock(com.odeysys.portal.financial.service.PaymentModePolicy.class),
+                mock(BookingPaymentPortalService.class), mock(HoldBookingPortalService.class));
+        TransferPnrService.Caller caller = new TransferPnrService.Caller(8, 3, "AGN2", "BR2", true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> portal.pay(USER, caller, null,
+                new com.odeysys.portal.transferpnr.dto.PayTransferRequest(null, null, null), "s"))
+                .isInstanceOfSatisfying(com.odeysys.common.error.legacy.LegacyErrorModelException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(400));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> portal.pay(USER, caller, "T", null, "s"))
+                .isInstanceOf(com.odeysys.common.error.legacy.LegacyErrorModelException.class);
+        org.mockito.Mockito.verifyNoInteractions(service);
     }
 }

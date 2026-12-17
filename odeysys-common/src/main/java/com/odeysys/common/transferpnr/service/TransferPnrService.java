@@ -1,9 +1,14 @@
 package com.odeysys.common.transferpnr.service;
 
+import com.odeysys.common.bookingpayment.model.Payer;
+import com.odeysys.common.bookingpayment.model.PaymentMode;
+import com.odeysys.common.error.exception.BookingFailedException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
 import com.odeysys.common.error.legacy.LegacyMessageException;
 import com.odeysys.common.flight.repository.HeldBookingRepository;
 import com.odeysys.common.flight.repository.HeldBookingRepository.Book;
+import com.odeysys.common.flight.repository.PayAfterHoldQuoteStore;
+import com.odeysys.common.flight.service.ConfirmedFlightLoader;
 import com.odeysys.common.flight.service.FlightSearchService;
 import com.odeysys.common.flight.service.PayAfterHoldService;
 import com.odeysys.common.transferpnr.repository.TransferPnrRepository;
@@ -58,6 +63,8 @@ public class TransferPnrService {
     private final TransferPnrRequestWriter writer;
     private final PayAfterHoldService payAfterHold;
     private final HeldBookingRepository heldBookings;
+    private final PayAfterHoldQuoteStore quotes;
+    private final TransferPnrPayStarter payStarter;
 
     /**
      * Who calls: the session fields legacy reads.
@@ -210,6 +217,37 @@ public class TransferPnrService {
         PayAfterHoldService.Quote quote = payAfterHold.quoteBook(searcher, book, BigDecimal.ZERO,
                 () -> LegacyMessageException.conflict(MSG_TICKET_PCC));
         return new View(request, owner, quote);
+    }
+
+    /**
+     * {@code POST /v2/transfer-pnr/process-make-transfer-pnr}: the target agency accepts the request by paying the price
+     * it was shown ({@link #view}); its wallet or card pays, the sending agency is neither charged nor credited. The
+     * request is claimed, the booking handed over and the payment started in one transaction
+     * ({@link TransferPnrPayStarter}), after the wallet or the bank was checked and before anything is charged; the
+     * supplier then tickets the hold through the pay-after-hold flow. A payment that stops before the supplier is asked
+     * leaves the booking on hold with the target agency, which can pay it from its bookings.
+     *
+     * @param owner the caller's agency, branch, user, e-mail and currency
+     */
+    public PayAfterHoldService.Paid pay(Caller caller, TransferPnrRepository.NewOwner owner,
+                                        FlightSearchService.Searcher searcher, Payer payer, String token,
+                                        PaymentMode mode, BigDecimal surchargePercent, String returnUrl,
+                                        String cancelUrl) {
+        allowed(caller);
+        PayAfterHoldQuoteStore.Quote quote = quotes.find(token, searcher.agencyCode(), searcher.userId())
+                .orElseThrow(ConfirmedFlightLoader::gone);
+        Book book = heldBookings.findBook(quote.flightBookId()).orElseThrow(ConfirmedFlightLoader::gone);
+        TransferRequest request = repository.findPendingByBookingRef(book.bookingRef()).orElse(null);
+        if (request == null || caller.userType() != AGENCY_USER
+                || !caller.agencyCode().equalsIgnoreCase(request.toAgency())) {
+            log.warn("[TransferPnrService][pay] agency={} may not pay booking={}", caller.agencyCode(),
+                    book.bookingRef());
+            throw new BookingFailedException(MSG_NOT_YOURS, null, null);
+        }
+        payable(request, searcher);
+        return payAfterHold.payQuoted(searcher, payer, token, book.id(), mode, surchargePercent, returnUrl, cancelUrl,
+                (p, b, offer, agentMarkup, m, amounts, extras) -> payStarter.start(request, owner, p, b, offer,
+                        agentMarkup, m, amounts, extras));
     }
 
     /** The pending request of the PNR when the caller is an agency user of one of its two agencies. */

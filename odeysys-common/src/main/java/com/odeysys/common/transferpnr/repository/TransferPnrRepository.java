@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -149,5 +150,56 @@ public class TransferPnrRepository {
                         UPDATE TT_TS_TRANSFER_PNR_REQUEST SET TRANSFER_PNR_REQUEST_STATUS = ?, LAST_UPDATED_BY = ?
                         WHERE ID = ? AND TRANSFER_PNR_REQUEST_STATUS = 0""")
                 .params(status, userId, requestId).update();
+    }
+
+    /** The pending request of a booking (the payment knows the booking, not the PNR). */
+    public Optional<TransferRequest> findPendingByBookingRef(String bookingRef) {
+        return jdbc.sql("""
+                        SELECT ID, FB_BOOKING_REF_NO, PNR, FROM_AGENCY, TO_AGENCY, TRANSFER_PNR_REQUEST_STATUS,
+                               CREATION_TIME
+                        FROM TT_TS_TRANSFER_PNR_REQUEST
+                        WHERE FB_BOOKING_REF_NO = ? AND TRANSFER_PNR_REQUEST_STATUS = 0
+                        ORDER BY ID LIMIT 1""")
+                .param(bookingRef)
+                .query((rs, i) -> new TransferRequest(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getInt(6), rs.getTimestamp(7).toLocalDateTime()))
+                .optional();
+    }
+
+    /** The agency taking a transferred booking over. */
+    public record NewOwner(String agencyCode, String branchCode, int userId, String email, String currency) {
+    }
+
+    /**
+     * Legacy {@code updateTicketWithTargetAgency}: the booking, its order and their rows become the new agency's, while
+     * the booking is still on hold. Amounts are not converted: both agencies use the booking's currency (checked
+     * before). @return rows of the booking changed (1, or 0 when it left the hold)
+     */
+    public int moveOwnership(long flightBookId, long orderPk, NewOwner owner, Timestamp now) {
+        int moved = jdbc.sql("""
+                        UPDATE TT_TS_FLIGHT_BOOK SET AGENCY_ID = ?, BRANCH_ID = ?, CREATED_BY = ?, LAST_UPDATED_BY = ?,
+                            LAST_MOD_TIME = ?
+                        WHERE ID = ? AND BOOKING_STATUS = 3""")
+                .params(owner.agencyCode(), owner.branchCode(), owner.userId(), owner.userId(), now, flightBookId)
+                .update();
+        if (moved != 1) {
+            return moved;
+        }
+        jdbc.sql("UPDATE TT_TS_FB_INVOICE_DETAIL SET CREATED_BY = ? WHERE ID = ?")
+                .params(owner.userId(), flightBookId).update();
+        jdbc.sql("UPDATE TT_TS_FB_SEGMENT_DETAIL SET BOOKER_ID = ? WHERE ID = ?")
+                .params(owner.userId(), flightBookId).update();
+        jdbc.sql("UPDATE TT_TS_FB_PASSENGER_DETAIL SET EMAIL_ID = ? WHERE ID = ?")
+                .params(owner.email(), flightBookId).update();
+        jdbc.sql("""
+                        UPDATE TT_TS_AGENT_ORDER SET AGENCY_ID = ?, BRANCH_ID = ?, ORDER_CURRENCY = ?, CREATED_BY = ?,
+                            LAST_UPDATED_BY = ?, LAST_MOD_TIME = ?
+                        WHERE ID = ?""")
+                .params(owner.agencyCode(), owner.branchCode(), owner.currency(), owner.userId(), owner.userId(), now,
+                        orderPk)
+                .update();
+        jdbc.sql("UPDATE TT_TS_AGENT_ORDER_PRODUCT_REF SET CREATED_BY = ? WHERE ID = ?")
+                .params(owner.userId(), orderPk).update();
+        return moved;
     }
 }

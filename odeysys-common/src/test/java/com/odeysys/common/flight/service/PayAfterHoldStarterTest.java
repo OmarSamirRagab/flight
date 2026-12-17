@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,6 +44,7 @@ class PayAfterHoldStarterTest {
         repository = mock(HeldBookingRepository.class);
         when(repository.findSegments(200)).thenReturn(PayAfterHoldServiceTest.segments());
         when(repository.updateFares(anyLong(), any(), anyInt(), any())).thenReturn(1);
+        when(repository.lockOrderAgency(200)).thenReturn(Optional.of("AGN1"));
         transactions = mock(BookingTransactionService.class);
         starter = new PayAfterHoldStarter(repository, transactions);
     }
@@ -96,5 +98,25 @@ class PayAfterHoldStarterTest {
         ArgumentCaptor<BookingTarget> target = ArgumentCaptor.forClass(BookingTarget.class);
         verify(transactions).start(any(), target.capture(), any(), any());
         assertThat(target.getValue().orderTotal()).isEqualByComparingTo("163.50");
+    }
+
+    @Test
+    void aHoldTransferredMeanwhileIsNotPaidByItsFormerAgency() {
+        when(repository.lockOrderAgency(200)).thenReturn(Optional.of("AGN2"));
+        assertThatThrownBy(() -> starter.start(PAYER, PayAfterHoldServiceTest.book(3, null, "AJet"),
+                offer("137", "7"), BigDecimal.ZERO, PaymentMode.WALLET, AMOUNTS, BigDecimal.ZERO))
+                .isInstanceOf(BookingFailedException.class).hasMessage(PayAfterHoldStarter.MSG_TRANSFERRED);
+        verify(repository, never()).cancelPendingTransfers(any(), anyInt(), any());
+        verify(transactions, never()).start(any(), any(), any(), any());
+    }
+
+    @Test
+    void theOwnerPayingEndsAPendingTransferFirst() {
+        starter.start(PAYER, PayAfterHoldServiceTest.book(3, null, "AJet"), offer("132", "7"), new BigDecimal("5"),
+                PaymentMode.WALLET, AMOUNTS, BigDecimal.ZERO);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository, transactions);
+        order.verify(repository).lockOrderAgency(200);
+        order.verify(repository).cancelPendingTransfers(eq("REF"), eq(7), any());
+        order.verify(transactions).start(any(), any(), any(), any());
     }
 }

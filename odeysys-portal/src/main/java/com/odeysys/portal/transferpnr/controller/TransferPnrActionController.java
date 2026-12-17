@@ -4,7 +4,11 @@ import com.odeysys.common.transferpnr.service.TransferPnrService;
 import com.odeysys.portal.auth.dto.MessageResponse;
 import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.common.flight.repository.PayAfterHoldQuoteStore;
+import com.odeysys.portal.booking.dto.BookAndPayResponse;
+import com.odeysys.portal.booking.service.TransferPnrPortalService;
+import com.odeysys.portal.transferpnr.dto.PayTransferRequest;
 import com.odeysys.portal.transferpnr.dto.SendTransferRequest;
+import jakarta.servlet.http.HttpSession;
 import com.odeysys.portal.transferpnr.dto.UpdateStatusRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -31,6 +35,7 @@ public class TransferPnrActionController {
 
     private final TransferPnrService service;
     private final PayAfterHoldQuoteStore quotes;
+    private final TransferPnrPortalService portalService;
 
     @PostMapping("/send")
     public MessageResponse send(@AuthenticationPrincipal PortalSessionUser user,
@@ -52,5 +57,14 @@ public class TransferPnrActionController {
             log.warn("[TransferPnrActionController][updateRequestStatus] token not cleared, it expires on its own", e);
         }
         return new MessageResponse(message);
+    }
+
+    @PostMapping("/process-make-transfer-pnr")
+    public BookAndPayResponse processMakeTransferPnr(@AuthenticationPrincipal PortalSessionUser user,
+                                                     @RequestHeader(value = "FlightToken", required = false)
+                                                     String token,
+                                                     @RequestBody(required = false) PayTransferRequest request,
+                                                     HttpSession session) {
+        return portalService.pay(user, TransferPnrController.caller(user), token, request, session.getId());
     }
 }

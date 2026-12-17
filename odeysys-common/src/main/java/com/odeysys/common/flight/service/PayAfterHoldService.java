@@ -271,6 +271,11 @@ public class PayAfterHoldService implements BankTicketing {
         }
     }
 
+    /** The supplier credential a held booking is ticketed with. */
+    public static int credentialId(Book book) {
+        return HeldOfferBuilder.credentialId(book);
+    }
+
     /** Whether a held booking of this supplier can be paid here: NDC integration, without a fare check first. */
     public boolean supports(String supplierName) {
         return supplierName != null && catalog.find(supplierName).isPresent()

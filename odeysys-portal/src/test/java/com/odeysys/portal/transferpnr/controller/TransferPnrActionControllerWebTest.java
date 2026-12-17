@@ -61,6 +61,9 @@ class TransferPnrActionControllerWebTest {
     @MockitoBean
     com.odeysys.common.flight.repository.PayAfterHoldQuoteStore quotes;
 
+    @MockitoBean
+    com.odeysys.portal.booking.service.TransferPnrPortalService portalService;
+
     MockHttpSession session;
 
     @BeforeEach
@@ -108,6 +111,21 @@ class TransferPnrActionControllerWebTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\",\"pnr\":\"ABC123\"}"))
                 .andExpect(status().isOk());
         verify(service).updateStatus(any(), eq("ABC123"), eq(3));
+    }
+
+    @Test
+    void processMakeTransferPnrReadsTheTokenAndAnswersLikeBookAndPay() throws Exception {
+        when(portalService.pay(any(), argThat(c -> c != null && "AGN1".equals(c.agencyCode())), eq("TTOK"),
+                eq(new com.odeysys.portal.transferpnr.dto.PayTransferRequest(
+                        new com.odeysys.portal.booking.dto.BookAndPayRequest.PaymentChoice(2, 0.0), null, null)),
+                any())).thenReturn(new com.odeysys.portal.booking.dto.BookAndPayResponse("ORD", "REF",
+                "redirect:/flight/bookingConfirmation", null));
+        mvc.perform(post("/v2/transfer-pnr/process-make-transfer-pnr").session(session).header("FlightToken", "TTOK")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentMethod\":{\"id\":2,\"paymentMethod\":\"Wallet\",\"surCharge\":0.0}}"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"orderId\":\"ORD\",\"bookingReference\":\"REF\",\"redirectUrl\":"
+                        + "\"redirect:/flight/bookingConfirmation\",\"paymentMethodResponse\":null}"));
     }
 
     @Nested

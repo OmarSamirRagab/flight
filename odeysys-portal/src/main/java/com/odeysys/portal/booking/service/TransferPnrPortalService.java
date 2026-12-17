@@ -1,6 +1,15 @@
 package com.odeysys.portal.booking.service;
 
 import com.odeysys.common.bookingdetails.service.BookedPassengersService;
+import com.odeysys.common.bookingpayment.model.Payer;
+import com.odeysys.common.bookingpayment.model.PaymentMode;
+import com.odeysys.common.error.legacy.LegacyApiException;
+import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.flight.service.FlightSearchService;
+import com.odeysys.common.transferpnr.repository.TransferPnrRepository;
+import com.odeysys.portal.booking.dto.BookAndPayResponse;
+import com.odeysys.portal.financial.service.PaymentModePolicy;
+import com.odeysys.portal.transferpnr.dto.PayTransferRequest;
 import com.odeysys.common.bookingdetails.service.BookedPassengersService.JourneyRef;
 import com.odeysys.common.flight.service.PayAfterHoldService;
 import com.odeysys.common.transferpnr.service.TransferPnrService;
@@ -29,6 +38,9 @@ public class TransferPnrPortalService {
     private final TransferPnrService service;
     private final SearchResponseMapper responseMapper;
     private final BookedPassengersService bookedPassengers;
+    private final PaymentModePolicy paymentModes;
+    private final BookingPaymentPortalService bookingPayment;
+    private final HoldBookingPortalService holdBooking;
 
     /** {@code POST /v2/transfer-pnr/get-pnr-transfer-request}. */
     public TransferPnrViewResponse view(PortalSessionUser user, TransferPnrService.Caller caller, String pnr) {
@@ -46,6 +58,34 @@ public class TransferPnrPortalService {
         return new TransferPnrViewResponse(flight, view.requestOwner(), quote.token(), view.request().fromAgency(),
                 view.request().toAgency(), Timestamp.valueOf(view.request().creationTime()).toString(), total,
                 passengers.extras());
+    }
+
+    /**
+     * {@code POST /v2/transfer-pnr/process-make-transfer-pnr} with the {@code FlightToken} of {@link #view}: the
+     * caller's agency pays, with the payment checks of pay after hold.
+     */
+    public BookAndPayResponse pay(PortalSessionUser user, TransferPnrService.Caller caller, String flightToken,
+                                  PayTransferRequest request, String sessionId) {
+        if (flightToken == null || flightToken.isBlank() || request == null || request.paymentMethod() == null) {
+            throw new LegacyErrorModelException(400, PassengerDetailsPortalService.MSG_INVALID_PARAMS);
+        }
+        PaymentMode mode = BookingPaymentPortalService.mode(request.paymentMethod());
+        paymentModes.requireAllowed(user, mode.id(), false);
+        Double shown = request.paymentMethod().surCharge();
+        double percent = paymentModes.chargePercent(user, mode.id(), shown == null ? Double.valueOf(0) : shown);
+        boolean redirect = mode == PaymentMode.CREDIT_AGRICOLE;
+        if (redirect && !bookingPayment.allowedRedirect(request.returnUrl())) {
+            throw LegacyApiException.badRequest(BookingPaymentPortalService.MSG_RETURN_URL);
+        }
+        FlightSearchService.Searcher searcher = FlightSearchPortalService.searcher(user);
+        Payer payer = BookingPaymentPortalService.payer(user, holdBooking.agent(user), sessionId);
+        TransferPnrRepository.NewOwner owner = new TransferPnrRepository.NewOwner(user.getAgencyCode(),
+                user.getBranchCode(), user.getUserId(), user.getEmail(), user.getAgencyCurrency());
+        PayAfterHoldService.Paid paid = service.pay(caller, owner, searcher, payer, flightToken.trim(), mode,
+                BigDecimal.valueOf(percent), redirect ? request.returnUrl().trim() : null,
+                redirect && bookingPayment.allowedRedirect(request.cancelUrl()) ? request.cancelUrl().trim() : null);
+        return BookingPaymentPortalService.response(paid.orderId(), paid.bookingRef(), paid.transactionId(),
+                payer.currency(), mode, paid.session());
     }
 
     private static List<JourneyRef> journeys(OffersResponse flight) {
