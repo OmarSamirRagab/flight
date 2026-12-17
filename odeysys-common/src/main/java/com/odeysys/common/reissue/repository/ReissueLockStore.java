@@ -102,6 +102,29 @@ public class ReissueLockStore {
         }
     }
 
+    /**
+     * Before the exchange: the lock holds this hold, committing. A lock that expired meanwhile (a bank payment can
+     * outlast it) is taken again. @return false when another hold has it
+     */
+    public boolean holdCommitting(String bookingRef, Owner owner) {
+        String key = KEY_PREFIX + bookingRef;
+        redis.opsForValue().setIfAbsent(key, owner.committing(true).stored(), ttl);
+        Owner holder = current(bookingRef);
+        if (!owner.sameHold(holder)) {
+            return false;
+        }
+        return holder.committing() || markCommitting(bookingRef, owner);
+    }
+
+    /**
+     * An exchange whose outcome is unknown: the lock stays committing without expiry, so neither app can reissue the
+     * booking again until staff have checked the airline and deleted the key.
+     */
+    public void keepCommitting(String bookingRef, Owner owner) {
+        String key = KEY_PREFIX + bookingRef;
+        redis.opsForValue().set(key, owner.committing(true).stored());
+    }
+
     /** Deletes the lock while it still holds this hold, committing or not. @return whether this call deleted it */
     public boolean release(String bookingRef, Owner owner) {
         if (bookingRef == null || owner == null) {

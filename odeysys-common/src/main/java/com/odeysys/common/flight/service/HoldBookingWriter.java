@@ -61,7 +61,23 @@ public class HoldBookingWriter {
     @Transactional
     public SavedHold saveNew(HoldBookingRows rows, BookingAgent agent, LocalDate firstTravelDate, Timestamp now) {
         refuseDuplicates(rows);
+        return insert(rows, agent, firstTravelDate, now);
+    }
 
+    /**
+     * An automated reissue's new booking: legacy skipped the duplicate check, which finds the booking being reissued,
+     * and the trip hashes are taken by the reissue once the exchange is confirmed. Same transaction rules as
+     * {@link #saveNew}.
+     */
+    @Transactional
+    public SavedHold saveReissue(HoldBookingRows rows, BookingAgent agent, LocalDate firstTravelDate, Timestamp now) {
+        if (!rows.tripHashes().isEmpty()) {
+            throw new IllegalArgumentException("a reissue booking takes its trip hashes after the exchange");
+        }
+        return insert(rows, agent, firstTravelDate, now);
+    }
+
+    private SavedHold insert(HoldBookingRows rows, BookingAgent agent, LocalDate firstTravelDate, Timestamp now) {
         List<Integer> travellerIds = saveTravellers(rows.passengerTravellers(), agent, now);
         for (int i = 0; i < rows.passengers().size(); i++) {
             rows.passengers().get(i).put("TRAVELER_ID", travellerIds.get(i));

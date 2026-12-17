@@ -51,7 +51,7 @@ public class HoldBookingPortalService {
         return new BookAndHoldResponse(held.orderId(), held.bookingRef());
     }
 
-    BookingAgent agent(PortalSessionUser user) {
+    public BookingAgent agent(PortalSessionUser user) {
         return new BookingAgent(user.getUserId(), user.getAgencyCode(), user.getAgencyName(), user.getBranchCode(),
                 user.getBranchName(), user.getAgentId(), user.getBranchId(), user.getCountryId(), user.getEmail(),
                 Integer.parseInt(user.getAgentId()), Integer.parseInt(user.getBranchId()),

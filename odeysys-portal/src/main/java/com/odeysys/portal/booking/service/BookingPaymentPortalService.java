@@ -39,7 +39,7 @@ public class BookingPaymentPortalService {
     static final String VIEW_PAYMENT_FORM = "redirect:/flight/paymentForm";
     static final String MSG_METHOD_REQUIRED = "Payment method is required.";
     static final String MSG_METHOD_NOT_AVAILABLE = "This payment method is not available for your agency.";
-    static final String MSG_RETURN_URL = "A returnUrl on the calling site is required for this payment method.";
+    public static final String MSG_RETURN_URL = "A returnUrl on the calling site is required for this payment method.";
 
     private final PassengerDetailsPortalService passengerDetails;
     private final HoldBookingPortalService holdBooking;
@@ -87,7 +87,7 @@ public class BookingPaymentPortalService {
     }
 
     /** The answer of every flow that pays a booking; {@code session} null when the wallet paid. */
-    static BookAndPayResponse response(String orderId, String bookingRef, String transactionId, String currency,
+    public static BookAndPayResponse response(String orderId, String bookingRef, String transactionId, String currency,
                                        PaymentMode mode, BankGateway.Session session) {
         if (session == null) {
             return new BookAndPayResponse(orderId, bookingRef, VIEW_CONFIRMATION, null);
@@ -102,13 +102,13 @@ public class BookingPaymentPortalService {
         return new BookAndPayResponse(orderId, bookingRef, VIEW_PAYMENT_FORM, bank);
     }
 
-    static Payer payer(PortalSessionUser user, BookingAgent agent, String sessionId) {
+    public static Payer payer(PortalSessionUser user, BookingAgent agent, String sessionId) {
         return new Payer(user.getUserId(), user.getUserType(), user.getAgencyCode(), user.getAgencyCurrency(),
                 user.getBookingFrom(), user.getRoundUpStatus(), user.getActualDecimalCount(),
                 agent.bookingRefPrefix(), sessionId, agent.instanceId());
     }
 
-    static PaymentMode mode(BookAndPayRequest.PaymentChoice choice) {
+    public static PaymentMode mode(BookAndPayRequest.PaymentChoice choice) {
         if (choice == null || choice.id() == null) {
             throw new BadRequestException(MSG_METHOD_REQUIRED);
         }
@@ -121,7 +121,7 @@ public class BookingPaymentPortalService {
     }
 
     /** Only the frontend's own origins: the bank must not be used to send a customer somewhere else. */
-    boolean allowedRedirect(String url) {
+    public boolean allowedRedirect(String url) {
         if (url == null || url.isBlank()) {
             return false;
         }

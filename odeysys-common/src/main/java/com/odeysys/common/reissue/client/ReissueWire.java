@@ -89,6 +89,27 @@ public final class ReissueWire {
                                  Map<String, FlightSegment> flightSegments, Map<String, PriceClass> priceClasses,
                                  Map<String, Baggage> baggageDetails, List<Offer> offers, Long searchResultsLiveTime) {}
 
+    /** Legacy {@code ExecuteExchangeRequest}: the latest reprice's pair, else the reshop's. */
+    public record ExchangeRequest(String supplier, String credential, String responseId, String offerId) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Ticket(String ticketStatus, String ticketNumber, String carrierCode) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ExchangePassenger(Name name, String birthDate, TravelDocument travelDocument) {
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        public record Name(String first, String last) {}
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        public record TravelDocument(String documentNumber) {}
+    }
+
+    /** Legacy {@code ExchangeResultResponse}; tickets and passengers share their keys. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ExchangeResult(String supplier, String pnr, @JsonProperty("gdsPNR") String gdsPnr,
+                                 String bookingToken, Map<String, Ticket> tickets,
+                                 Map<String, ExchangePassenger> passengersList) {}
+
     /** Legacy {@code ExchangeQuoteResponse}. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record RepriceResponse(String responseId, String supplier, Map<String, Journey> journeys,

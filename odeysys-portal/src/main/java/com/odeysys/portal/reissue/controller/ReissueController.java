@@ -12,6 +12,9 @@ import com.odeysys.common.reissue.service.ReissueReviewService;
 import com.odeysys.common.reissue.service.ReissueSearchService;
 import com.odeysys.common.web.CorrelationIdFilter;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.portal.booking.dto.BookAndPayResponse;
+import com.odeysys.portal.reissue.service.ReissueBookPortalService;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
@@ -42,6 +45,7 @@ public class ReissueController {
     private final ReissueSearchService search;
     private final ReissueHoldService holds;
     private final ReissueReviewService review;
+    private final ReissueBookPortalService books;
 
     @GetMapping("/{bookingRef}/eligibility")
     public ReissueEligibilityResponse eligibility(@AuthenticationPrincipal PortalSessionUser user,
@@ -77,6 +81,19 @@ public class ReissueController {
                                         @PathVariable("bookingRef") String bookingRef,
                                         @RequestHeader(FLIGHT_TOKEN_HEADER) String flightToken) {
         return review.review(bookingRef, flightToken, actor(user));
+    }
+
+    /**
+     * Places the reissue: pays and has the airline exchange the tickets. The hold token travels in the
+     * {@code FlightToken} header; the body carries only the payment method and the e-mail flag.
+     */
+    @PostMapping("/{bookingRef}/book")
+    public BookAndPayResponse book(@AuthenticationPrincipal PortalSessionUser user,
+                                   @PathVariable("bookingRef") String bookingRef,
+                                   @RequestHeader(FLIGHT_TOKEN_HEADER) String flightToken,
+                                   @RequestBody(required = false) ReissueBookPortalService.PayRequest request,
+                                   HttpSession session) {
+        return books.book(user, bookingRef, flightToken, request, actor(user), session.getId());
     }
 
     static ReissueActor actor(PortalSessionUser user) {
