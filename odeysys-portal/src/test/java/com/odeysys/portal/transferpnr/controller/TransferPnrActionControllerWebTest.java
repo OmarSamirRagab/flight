@@ -58,6 +58,9 @@ class TransferPnrActionControllerWebTest {
     @MockitoBean
     UserRepository userRepository;
 
+    @MockitoBean
+    com.odeysys.common.flight.repository.PayAfterHoldQuoteStore quotes;
+
     MockHttpSession session;
 
     @BeforeEach
@@ -89,6 +92,22 @@ class TransferPnrActionControllerWebTest {
                         .content("{\"pnr\":\"ABC123\",\"fromAgency\":\"agn1\",\"toAgency\":\"AGN2\"}"))
                 .andExpect(status().isBadRequest());
         verify(service, never()).send(any(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void updateRequestStatusReadsTheNumberAndClearsTheShownPrice() throws Exception {
+        when(service.updateStatus(any(), eq("ABC123"), eq(2)))
+                .thenReturn("Transfer pnr request status updated successfully");
+        mvc.perform(patch("/v2/transfer-pnr/update-request-status").session(session).header("FlightToken", "QTOK")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":2,\"pnr\":\"ABC123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"message\":\"Transfer pnr request status updated successfully\"}",
+                        true));
+        verify(quotes).use("QTOK", "AGN1", 7);
+        mvc.perform(patch("/v2/transfer-pnr/update-request-status").session(session)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\",\"pnr\":\"ABC123\"}"))
+                .andExpect(status().isOk());
+        verify(service).updateStatus(any(), eq("ABC123"), eq(3));
     }
 
     @Nested

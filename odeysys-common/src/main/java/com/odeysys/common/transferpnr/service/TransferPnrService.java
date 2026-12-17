@@ -42,6 +42,8 @@ public class TransferPnrService {
     public static final String MSG_NO_REQUEST = "No Transfer PNR request found for this PNR: ";
     public static final String MSG_TICKET_PCC = "Ticketing PCC not found for the PNR from which it has been generated, "
             + "please update ticketing PCC and try again..!!";
+    public static final String MSG_FAILED_UPDATE = "Failed to update status";
+    public static final String MSG_STATUS_UPDATED = "Transfer pnr request status updated successfully";
     public static final String MSG_CURRENCY =
             "Transfer PNR is not available between agencies with different currencies yet.";
     static final String SETTING_LIMIT = "TRANSFER_PNR_REQUEST_LIMIT";
@@ -151,6 +153,43 @@ public class TransferPnrService {
         log.info("[TransferPnrService][send] booking={} offered by {} to {}", booking.bookingRef(),
                 caller.agencyCode(), toAgency);
         return MSG_SENT + toAgency;
+    }
+
+    /**
+     * {@code PATCH /v2/transfer-pnr/update-request-status}: the target agency rejects the pending request, the sending
+     * agency cancels it. Legacy let either agency set any status, ACCEPTED included (without payment); here a request
+     * is accepted only by paying it.
+     *
+     * @param status {@link TransferPnrRepository#REJECTED} or {@link TransferPnrRepository#CANCELLED}
+     * @return the legacy success message
+     */
+    public String updateStatus(Caller caller, String pnr, Integer status) {
+        allowed(caller);
+        TransferRequest request = repository.findPending(pnr)
+                .orElseThrow(() -> LegacyMessageException.conflict(MSG_PNR_NOT_FOUND));
+        boolean allowedChange = status != null && switch (status) {
+            case TransferPnrRepository.REJECTED -> caller.agencyCode().equalsIgnoreCase(request.toAgency());
+            case TransferPnrRepository.CANCELLED -> caller.agencyCode().equalsIgnoreCase(request.fromAgency());
+            default -> false;
+        };
+        if (!allowedChange) {
+            log.warn("[TransferPnrService][updateStatus] agency={} may not set status {} on request {}",
+                    caller.agencyCode(), status, request.id());
+            throw LegacyMessageException.conflict(MSG_FAILED_UPDATE);
+        }
+        int changed;
+        try {
+            changed = repository.closePending(request.id(), status, caller.userId());
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.error("[TransferPnrService][updateStatus] request {} not updated", request.id(), e);
+            throw LegacyMessageException.conflict(MSG_FAILED_UPDATE);
+        }
+        if (changed != 1) {
+            throw LegacyMessageException.conflict(MSG_FAILED_UPDATE);
+        }
+        log.info("[TransferPnrService][updateStatus] request {} of booking={} set to {} by {}", request.id(),
+                request.bookingRef(), status, caller.agencyCode());
+        return MSG_STATUS_UPDATED;
     }
 
     /** A pending request as one of its two agencies sees it, priced for that agency. */

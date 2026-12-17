@@ -220,4 +220,47 @@ class TransferPnrServiceTest {
                 .hasMessage("Transfer PNR is not available for AJet bookings yet.");
         verify(payAfterHold, never()).quoteBook(any(), any(), any(), any());
     }
+
+    private void pending() {
+        when(repository.findPending("ABC123")).thenReturn(Optional.of(new TransferPnrRepository.TransferRequest(5,
+                "REF1", "ABC123", "AGN1", "AGN2", 0, LocalDateTime.of(2026, 12, 1, 10, 0))));
+        when(repository.closePending(anyInt(), anyInt(), anyInt())).thenReturn(1);
+    }
+
+    @Test
+    void theTargetRejectsAndTheSenderCancels() {
+        pending();
+        assertThat(service.updateStatus(TARGET, "ABC123", TransferPnrRepository.REJECTED))
+                .isEqualTo(TransferPnrService.MSG_STATUS_UPDATED);
+        verify(repository).closePending(5, TransferPnrRepository.REJECTED, 8);
+        service.updateStatus(OWNER, "ABC123", TransferPnrRepository.CANCELLED);
+        verify(repository).closePending(5, TransferPnrRepository.CANCELLED, 7);
+    }
+
+    @Test
+    void noOtherChangeIsAllowed() {
+        pending();
+        for (Object[] refused : new Object[][]{{OWNER, TransferPnrRepository.REJECTED},
+                {TARGET, TransferPnrRepository.CANCELLED}, {TARGET, TransferPnrRepository.ACCEPTED},
+                {OWNER, TransferPnrRepository.ACCEPTED}, {TARGET, TransferPnrRepository.PENDING},
+                {OTHER, TransferPnrRepository.REJECTED}, {OTHER, TransferPnrRepository.CANCELLED}, {TARGET, null}}) {
+            assertThatThrownBy(() -> service.updateStatus((TransferPnrService.Caller) refused[0], "ABC123",
+                    (Integer) refused[1])).isInstanceOf(LegacyMessageException.class)
+                    .hasMessage(TransferPnrService.MSG_FAILED_UPDATE);
+        }
+        verify(repository, never()).closePending(anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
+    void aRequestEndedMeanwhileIsNotChangedAgain() {
+        pending();
+        when(repository.closePending(anyInt(), anyInt(), anyInt())).thenReturn(0);
+        assertThatThrownBy(() -> service.updateStatus(TARGET, "ABC123", TransferPnrRepository.REJECTED))
+                .isInstanceOf(LegacyMessageException.class).hasMessage(TransferPnrService.MSG_FAILED_UPDATE);
+        when(repository.findPending("ABC123")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.updateStatus(TARGET, "ABC123", TransferPnrRepository.REJECTED))
+                .isInstanceOf(LegacyMessageException.class).hasMessage(TransferPnrService.MSG_PNR_NOT_FOUND);
+        assertThatThrownBy(() -> service.updateStatus(NO_OPTION, "ABC123", TransferPnrRepository.CANCELLED))
+                .isInstanceOf(LegacyErrorModelException.class);
+    }
 }

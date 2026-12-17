@@ -3,7 +3,12 @@ package com.odeysys.portal.transferpnr.controller;
 import com.odeysys.common.transferpnr.service.TransferPnrService;
 import com.odeysys.portal.auth.dto.MessageResponse;
 import com.odeysys.portal.auth.model.PortalSessionUser;
+import com.odeysys.common.flight.repository.PayAfterHoldQuoteStore;
 import com.odeysys.portal.transferpnr.dto.SendTransferRequest;
+import com.odeysys.portal.transferpnr.dto.UpdateStatusRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Transfer PNR endpoints that change a booking or charge money (legacy {@code TransferPnrControllerV2}); registered only
  * with {@code odeysys.portal.transfer-pnr.enabled=true}.
  */
+@Slf4j
 @RestController
 @RequestMapping("/v2/transfer-pnr")
 @RequiredArgsConstructor
@@ -24,11 +30,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class TransferPnrActionController {
 
     private final TransferPnrService service;
+    private final PayAfterHoldQuoteStore quotes;
 
     @PostMapping("/send")
     public MessageResponse send(@AuthenticationPrincipal PortalSessionUser user,
                                 @Valid @RequestBody SendTransferRequest request) {
         return new MessageResponse(service.send(TransferPnrController.caller(user), request.pnr(),
                 request.fromAgency(), request.toAgency()));
+    }
+
+    @PatchMapping("/update-request-status")
+    public MessageResponse updateRequestStatus(@AuthenticationPrincipal PortalSessionUser user,
+                                               @RequestHeader(value = "FlightToken", required = false) String token,
+                                               @Valid @RequestBody UpdateStatusRequest request) {
+        String message = service.updateStatus(TransferPnrController.caller(user), request.pnr(),
+                request.status() == null ? null : request.status().ordinal());
+        // Legacy cleared the flight token of the request it showed; the price can no longer be paid.
+        try {
+            quotes.use(token, user.getAgencyCode(), user.getUserId());
+        } catch (RuntimeException e) {
+            log.warn("[TransferPnrActionController][updateRequestStatus] token not cleared, it expires on its own", e);
+        }
+        return new MessageResponse(message);
     }
 }

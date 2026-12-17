@@ -139,4 +139,15 @@ public class TransferPnrRepository {
         return jdbc.sql("SELECT ID FROM TT_TS_FLIGHT_BOOK WHERE FB_BOOKING_REF_NO = ? LIMIT 1")
                 .param(bookingRef).query(Long.class).optional();
     }
+
+    /**
+     * Ends a pending request (legacy {@code UPDATE_TRANSFER_PNR_STATUS_BY_PNR}, by its id). Only a pending request
+     * changes, so of two concurrent calls one wins. @return rows changed
+     */
+    public int closePending(int requestId, int status, int userId) {
+        return jdbc.sql("""
+                        UPDATE TT_TS_TRANSFER_PNR_REQUEST SET TRANSFER_PNR_REQUEST_STATUS = ?, LAST_UPDATED_BY = ?
+                        WHERE ID = ? AND TRANSFER_PNR_REQUEST_STATUS = 0""")
+                .params(status, userId, requestId).update();
+    }
 }
