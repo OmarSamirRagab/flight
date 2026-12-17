@@ -19,8 +19,8 @@ import java.util.Optional;
 import static com.odeysys.gds.sabre.SabreRequests.GET_RESERVATION;
 
 /**
- * Import PNR of the supplier "Sabre": port of legacy {@code SabreConnector.getImportPNRRetrieveResult}. Off by default:
- * paying an imported PNR issues real tickets.
+ * Import PNR of the supplier "Sabre": port of legacy {@code SabreConnector.getImportPNRRetrieveResult} and
+ * {@code getPricingOfSelectedSegmentAfterImportPNR}. Off by default: paying an imported PNR issues real tickets.
  */
 @Slf4j
 @Component
@@ -29,7 +29,10 @@ import static com.odeysys.gds.sabre.SabreRequests.GET_RESERVATION;
 public class SabreImportPnrConnector implements ImportPnrConnector {
 
     static final String MSG_NO_RESPONSE = "Sabre did not answer with this PNR, please try again.";
-    static final String MSG_NOT_PRICED_YET = "Pricing an imported PNR is not available for Sabre yet.";
+    static final String MSG_PRICING_NO_RESPONSE = "The fare could not be checked with Sabre, please try again.";
+    static final String MSG_CHANGED = "The PNR was changed after it was read. Please import it again.";
+    static final String MSG_NOT_TICKETED_YET = "Ticketing an imported PNR is not available for Sabre yet.";
+    private static final String AIR_PRICE = "AirPrice_Action";
 
     private final SabreClient client;
     private final JsonMapper jsonMapper;
@@ -71,13 +74,40 @@ public class SabreImportPnrConnector implements ImportPnrConnector {
         }
     }
 
+    /** The session only quotes: it ends without an end transaction, so the PNR keeps its own price quotes. */
     @Override
     public Pricing price(SupplierAccount account, ImportedPnr pnr, PriceRequest request) {
-        return new Pricing.Failed(MSG_NOT_PRICED_YET);
+        if (account.currency() == null) {
+            log.error("[SabreImportPnrConnector][price] credential {} has no currency", account.credentialId());
+            return new Pricing.Failed(MSG_PRICING_NO_RESPONSE);
+        }
+        SabrePnr record = jsonMapper.readValue(pnr.state(), SabrePnr.class);
+        try (SabreClient.Session session = client.open(account, GET_RESERVATION, AIR_PRICE)) {
+            SoapReply opened = session.call(GET_RESERVATION, SabreRequests.getReservation(record.locator()));
+            if (!(opened instanceof SoapReply.Answer open)) {
+                return new Pricing.Failed(opened instanceof SoapReply.Fault fault ? fault.text()
+                        : MSG_PRICING_NO_RESPONSE);
+            }
+            if (SabrePnrReader.read(open.document()).filter(now -> now.sameAs(record)).isEmpty()) {
+                return new Pricing.Failed(MSG_CHANGED);
+            }
+            SoapReply reply = session.call(AIR_PRICE, SabrePnrPricing.request(record));
+            SabreStatus status = SabreStatus.of(reply);
+            if (!status.complete() || !(reply instanceof SoapReply.Answer answer)) {
+                log.warn("[SabreImportPnrConnector][price] {} not priced: {}", record, status.message());
+                return new Pricing.Failed(status.message() == null ? MSG_PRICING_NO_RESPONSE : status.message());
+            }
+            return SabrePnrPricing.read(answer.document(), account, record, request, jsonMapper);
+        } catch (SabreClient.SessionException e) {
+            return new Pricing.Failed(e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("[SabreImportPnrConnector][price] {} unreadable", record, e);
+            return new Pricing.Failed(SabrePnrPricing.MSG_UNREADABLE);
+        }
     }
 
     @Override
     public TicketOutcome issue(SupplierAccount account, TicketOrder order) {
-        return TicketOutcome.failed("ERR", MSG_NOT_PRICED_YET);
+        return TicketOutcome.failed("ERR", MSG_NOT_TICKETED_YET);
     }
 }

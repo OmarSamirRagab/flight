@@ -1,14 +1,20 @@
 package com.odeysys.gds.sabre;
 
+import com.odeysys.common.connector.ImportPnrConnector.PriceRequest;
+import com.odeysys.common.connector.ImportPnrConnector.Pricing;
 import com.odeysys.common.connector.ImportPnrConnector.Retrieval;
+import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.importpnr.model.ImportedPnr;
+import com.odeysys.gds.SoapXml;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -19,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SabreImportPnrConnectorTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final PriceRequest REQUEST = new PriceRequest("EGP", new BigDecimal("50"), null);
     private static final String RECORD = resource("reservation.xml");
 
     private final SabreServer server = new SabreServer();
@@ -108,6 +115,74 @@ class SabreImportPnrConnectorTest {
         server.reset(RECORD.replace("2027-01-10T08:00:00", "soon"));
         assertThat(connector.retrieve(ACCOUNT, "X")).isEqualTo(new Retrieval.Failed(null));
         assertThat(retrieved(RECORD.replaceAll("(?s)<r:Segments>.*</r:Segments>", "")).journeys()).isEmpty();
+    }
+
+    @Test
+    void pricesTheOpenPnrWithoutStoringAnything() {
+        ImportedPnr pnr = retrieved(RECORD);
+        server.reset(RECORD, resource("price.xml"));
+
+        Pricing.Priced priced = (Pricing.Priced) connector.price(ACCOUNT, pnr, REQUEST);
+
+        assertThat(server.requests).hasSize(2).noneMatch(xml -> xml.contains("EndTransaction")
+                || xml.contains("Retain"));
+        assertThat(SoapXml.parse(server.requests.get(1).getBytes())).isPresent();
+        assertThat(server.requests.get(1)).contains("<ns:ItineraryOptions><ns:SegmentSelect Number=\"1\"/>"
+                + "<ns:SegmentSelect Number=\"2\"/><ns:SegmentSelect Number=\"4\"/></ns:ItineraryOptions>"
+                + "<ns:NameSelect NameNumber=\"01.01\"/><ns:NameSelect NameNumber=\"02.01\"/>"
+                + "<ns:NameSelect NameNumber=\"03.01\"/><ns:NameSelect NameNumber=\"04.01\"/>"
+                + "<ns:PassengerType Code=\"ADT\" Quantity=\"2\"/><ns:PassengerType Code=\"CNN\" Quantity=\"1\"/>"
+                + "<ns:PassengerType Code=\"INF\" Quantity=\"1\"/>");
+        FlightOffer offer = priced.offer();
+        assertThat(offer.price().total()).isEqualByComparingTo("17250");
+        assertThat(offer.price().taxes()).isEqualByComparingTo("3250");
+        assertThat(offer.price().supplierTotal()).isEqualByComparingTo("345");
+        assertThat(offer.paxFares()).extracting(FlightOffer.PaxFare::type, FlightOffer.PaxFare::count,
+                        f -> f.base().intValue(), f -> f.taxes().intValue())
+                .containsExactly(Tuple.tuple(PaxType.ADT, 2, 10000, 2000), Tuple.tuple(PaxType.CHD, 1, 3750, 750),
+                        Tuple.tuple(PaxType.INF, 1, 250, 500));
+        assertThat(offer.paxFares().getFirst().taxBreakup())
+                .contains(new FlightOffer.TaxItem("YQF", new BigDecimal("250.00")));
+        assertThat(offer.refundableInfo()).isEqualTo("REFUNDABLE");
+        assertThat(offer.lcc()).isFalse();
+        assertThat(offer.multiCarrier()).isTrue();
+        assertThat(offer.journeys()).extracting(FlightOffer.Journey::cabinClass)
+                .containsExactly("ECONOMY", "BUSINESS");
+        assertThat(offer.journeys()).extracting(j -> j.fare().baggageOf(PaxType.ADT).checkIn())
+                .containsExactly("Number 2 Pieces Allowed", "Weight 30 KG Allowed");
+        assertThat(offer.journeys().getFirst().fare().fareType()).isEqualTo("Published Fare");
+        assertThat(priced.fareBases()).containsExactly("KEGY", "KEGY", "LEGY");
+        assertThat(JSON.readValue(priced.state(), SabreFare.class).total()).isEqualByComparingTo("345");
+    }
+
+    @Test
+    void aCorporateFareKeepsItsCode() {
+        ImportedPnr pnr = retrieved(RECORD);
+        server.reset(RECORD, resource("price.xml").replace("<Cabin>Y</Cabin><FareBasis",
+                "<Cabin>Y</Cabin><FareBasis CorporateID=\"CORP1\""));
+        Pricing.Priced priced = (Pricing.Priced) connector.price(ACCOUNT, pnr, REQUEST);
+        assertThat(priced.dealCode()).isEqualTo("CORP1");
+        assertThat(priced.offer().journeys().getFirst().fare().fareType()).isEqualTo("Corporate Fare");
+    }
+
+    @Test
+    void whatCannotBePriced() {
+        ImportedPnr pnr = retrieved(RECORD);
+        server.reset(RECORD.replace("<r:ClassOfService>L", "<r:ClassOfService>Y"));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed(SabreImportPnrConnector.MSG_CHANGED));
+        server.reset(RECORD, SabreServer.refused("OTA_AirPriceRS", "NO FARES/RBD/CARRIER"));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST)).isEqualTo(new Pricing.Failed("NO FARES/RBD/CARRIER"));
+        server.reset(RECORD, resource("price.xml").replace("CurrencyCode=\"USD\" TotalAmount",
+                "CurrencyCode=\"EUR\" TotalAmount"));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed(SabrePnrPricing.MSG_CURRENCY));
+        server.reset(RECORD, resource("price.xml").replace("Code=\"INF\"", "Code=\"INS\""));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed(SabrePnrPricing.MSG_UNREADABLE));
+        server.reset(new ResourceAccessException("timeout"));
+        assertThat(connector.price(ACCOUNT, pnr, REQUEST))
+                .isEqualTo(new Pricing.Failed(SabreImportPnrConnector.MSG_PRICING_NO_RESPONSE));
     }
 
     @Test

@@ -1,0 +1,16 @@
+<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body>
+<OTA_AirPriceRS xmlns="http://webservices.sabre.com/sabreXML/2011/10" xmlns:stl="http://services.sabre.com/STL/v01" Version="2.17.0">
+<stl:ApplicationResults status="Complete"><stl:Success/></stl:ApplicationResults>
+<PriceQuote><MiscInformation><ValidatingCarrier><Ticket CarrierCode="MS"/></ValidatingCarrier></MiscInformation>
+<PricedItinerary CurrencyCode="USD" TotalAmount="345.00">
+<AirItineraryPricingInfo><ItinTotalFare NonRefundableInd="N"><Taxes TotalAmount="20.00"><Tax Amount="15.00" TaxCode="EG"/><Tax Amount="5.00" TaxCode="YQF"/></Taxes><TotalFare Amount="120.00" CurrencyCode="USD"/></ItinTotalFare><PassengerTypeQuantity Code="ADT" Quantity="2"/>
+<PTC_FareBreakdown><Cabin>Y</Cabin><FareBasis Code="KEGY"/></PTC_FareBreakdown>
+<FareCalculationBreakdown><Departure AirportCode="CAI" ArrivalAirportCode="AMM" AirlineCode="MS"/><FareBasis Code="KEGY" Cabin="Y"/></FareCalculationBreakdown>
+<FareCalculationBreakdown><Departure AirportCode="AMM" ArrivalAirportCode="DXB" AirlineCode="MS"/><FareBasis Code="KEGY" Cabin="Y"/></FareCalculationBreakdown>
+<FareCalculationBreakdown><Departure AirportCode="AUH" ArrivalAirportCode="CAI" AirlineCode="MS"/><FareBasis Code="LEGY" Cabin="C"/></FareCalculationBreakdown>
+<BaggageProvisions RPH="1"><Associations><OriginLocation LocationCode="CAI"/><DestinationLocation LocationCode="DXB"/></Associations><NumPiecesBDI>2</NumPiecesBDI><ProvisionType>A</ProvisionType></BaggageProvisions>
+<BaggageProvisions RPH="2"><Associations><OriginLocation LocationCode="AUH"/><DestinationLocation LocationCode="CAI"/></Associations><ProvisionType>A</ProvisionType><WeightLimit>30</WeightLimit></BaggageProvisions>
+<BaggageProvisions RPH="3"><Associations><OriginLocation LocationCode="CAI"/><DestinationLocation LocationCode="DXB"/></Associations><NumPiecesBDI>1</NumPiecesBDI><ProvisionType>B</ProvisionType></BaggageProvisions></AirItineraryPricingInfo>
+<AirItineraryPricingInfo><ItinTotalFare><Taxes TotalAmount="15.00"/><TotalFare Amount="90.00" CurrencyCode="USD"/></ItinTotalFare><PassengerTypeQuantity Code="C08" Quantity="1"/></AirItineraryPricingInfo>
+<AirItineraryPricingInfo><ItinTotalFare><Taxes TotalAmount="10.00"/><TotalFare Amount="15.00" CurrencyCode="USD"/></ItinTotalFare><PassengerTypeQuantity Code="INF" Quantity="1"/></AirItineraryPricingInfo>
+</PricedItinerary></PriceQuote></OTA_AirPriceRS></S:Body></S:Envelope>

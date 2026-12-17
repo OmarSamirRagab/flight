@@ -6,6 +6,7 @@ import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.PaxType;
 import com.odeysys.common.flight.model.SupplierAccount;
 import com.odeysys.gds.SoapXml;
+import com.odeysys.gds.SupplierAmounts;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.Segment;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.StoredFare;
 import com.odeysys.gds.galileo.importpnr.GalileoPnr.Traveler;
@@ -16,7 +17,6 @@ import org.w3c.dom.Element;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -366,9 +366,8 @@ final class GalileoPnrPricing {
             return new BigDecimal(value.substring(currency.length()));
         }
 
-        /** Legacy {@code DecimalFormat("#.00")}. */
         BigDecimal convert(BigDecimal amount) {
-            return amount.multiply(rate).setScale(2, RoundingMode.HALF_EVEN);
+            return SupplierAmounts.convert(amount, rate);
         }
     }
 }
