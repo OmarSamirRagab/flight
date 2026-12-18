@@ -160,6 +160,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
 | Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
+| Agency categories (`/Admin2/orgcategories`) | `GET` (search), `GET unassigned-attributes`, `GET {id}`, `POST`, `PUT {id}`, `PATCH {id}/status?status` |
 | Agency assignment (`/Admin2/agency-assignment`) | `GET` (search), `GET {id}?fullData`, `GET export?categoryIds` (.xls), `POST`, `PUT {id}/overwrite`, `PATCH {id}/assign`, `PATCH {id}/unassign`, `PATCH {id}/status?status` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
@@ -240,6 +241,11 @@ rejected or reopened (409; legacy allowed it), approving it again changes nothin
 400 (legacy then ignored the status too); the agency's phone has its own country code (legacy put the contact's code before
 it). As in legacy every admin sees all requests, nobody is mailed, and the frontend approves a request with a second call
 after the agency is added.
+Agency categories: `PUT` answers the category as saved (legacy answered it as it was before), and a missing `isDefault`,
+`haveDefaultValue` or `canEdit` keeps the stored value (the edit page never sends the first two, so in legacy every edit
+cleared them). Attributes that are not sent stay, as in legacy. A category with `canEdit` false (Classification) cannot be
+changed, 409 (legacy left that to the page). An attribute of another category is 409 (legacy moved it), a blank attribute name
+400. Not ported: `POST {id}/saveoption`, which saved nothing in legacy and which the frontend never calls.
 Agency assignment: a change is one transaction with the category locked (legacy's overwrite deleted the agencies first, and
 lost them when the rest failed; two changes at once could give an agency two attributes of a single-choice category). The
 chosen agencies must belong to the chosen branches, else 400 (legacy stored any number); no agency is 400 (legacy 500). A
