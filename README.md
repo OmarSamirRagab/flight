@@ -172,6 +172,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the operating country page | `GET /Master2/Branch/operatingCountry/{id}`, `GET /Master2/country/searchCountry`, `GET /Master2/currency` |
 | Country POS drop-down (agency assignment) | `GET /Master2/Branch/countryPOS-branches` |
 | Agent login details (`/Admin2/loginDetails`) | `POST search`, `POST download` (.xls) |
+| Search booking | `POST /Booking2/search`, `GET /Booking2/payment-statuses`, `GET /Booking2/booking-statuses`, `PATCH /v2/bookingDetails2/lockUnLock`. **Not ported yet:** refund and void requests (`/Booking2/refunded-requests`), booking details, and booking a flight |
 | My Quotes (`/Admin2/booking`) | `POST myQuotes`, `POST downloadMyQuotes`, `PATCH rejectMyQuotesStatus/{quotesNo}`. **Not ported:** `POST getPortalSession` (with the booking pages) |
 | Agency categories (`/Admin2/orgcategories`) | `GET` (search), `GET unassigned-attributes`, `GET {id}`, `POST`, `PUT {id}`, `PATCH {id}/status?status` |
 | Agency assignment (`/Admin2/agency-assignment`) | `GET` (search), `GET {id}?fullData`, `GET export?categoryIds` (.xls), `POST`, `PUT {id}/overwrite`, `PATCH {id}/assign`, `PATCH {id}/unassign`, `PATCH {id}/status?status` |
@@ -347,6 +348,17 @@ or, with no agency or agency 0, the branch's own bookings. -11 is 403 for everyo
 branches, 500 for others), a group without organization gives no rows (legacy 500), a bad day 400 (legacy 500), more than
 60 days 409 as legacy. Paged in memory as legacy. The .xlsx is written by `SimpleXlsx` (common), without poi-ooxml: same
 title, header, widths and cell types; the export ignores `page` and `size` (the frontend sends "undefined").
+Search booking: one query in place of procedure `BOOKING_SEARCH_PRC` (same orders on MySQL), newest first, every value bound
+(legacy put them in its SQL). As legacy: an airline PNR, booking reference, ticket or order id is looked for in every active
+branch of the user, whatever branch was chosen; a passenger name, ticket or PNR ignores the booking dates; orders without a
+client are left out; no agency means every order of the branch, like -11. Differences: booking status, refund id, invoice
+number, client name (start of the name) and client email filter the list (legacy found nothing as soon as one was filled);
+payment status filters by the order's transactions (legacy ignored it); a branch that is not the user's is 403 (legacy did
+not check); no branch, a bad date or a range of a year or more is 400 (legacy an empty list); an unknown agency finds nothing
+(legacy every agency); `total` is not cut at 1000. Only flight passengers are searched (legacy also insurance, hotel, car and
+activity bookings). The lock uses the portal's code (`OrderLockService`) with legacy's rules; an unknown order, or one of
+another branch, is 404 (legacy 500, and no branch check). Each call switches the lock, as legacy: releasing a lock that is
+already free takes it. `PATCH /Booking2/{refId}/unlock`, which no frontend calls, is not ported.
 Agency assignment: plain SQL in place of procedure `GET_ORGANIZATION_ASSIGNED_ATTRIBUTES_DETAILS`, same JSON including
 `valueForExcel`; categories and attributes ordered by id (legacy had no order). As in legacy, any agency code.
 Finance: calls legacy's procedure `FINANCE_REPORT` as legacy did, so each call still logs a row in `LOG_REPORT_HIT` and
@@ -389,7 +401,8 @@ Stored files (portal too): a file never replaces another one with the same name,
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 
 The admin app scans only the `odeysys-common` packages it uses (see `AdminApplication`): the booking and payment
-packages need beans only the portal provides. Add a package there when an admin feature needs it.
+packages need beans only the portal provides. Add a package there when an admin feature needs it. The order lock is the
+only part of `common.bookingdetails` it uses (`OrderLockConfig`).
 
 Not ported yet: the legacy JSP leftovers (`/Admin2/{error}`, `/Admin2/userRoles`), `GET /settings/{actionKey}` and
 every other admin feature.

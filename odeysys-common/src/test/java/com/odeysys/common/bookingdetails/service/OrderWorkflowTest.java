@@ -9,6 +9,7 @@ import com.odeysys.common.bookingdetails.service.OrderLockService.LockResponse;
 import com.odeysys.common.bookingdetails.service.OrderNotesService.Agent;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.settings.service.SystemSettingService;
 import com.odeysys.common.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,9 +37,9 @@ class OrderWorkflowTest {
 
     private final OrderWorkflowRepository repository = mock(OrderWorkflowRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final BookingDetailsService details = mock(BookingDetailsService.class);
+    private final SystemSettingService settings = mock(SystemSettingService.class);
     private final OrderNotesService notes = new OrderNotesService(repository);
-    private final OrderLockService locks = new OrderLockService(repository, users, details);
+    private final OrderLockService locks = new OrderLockService(repository, users, settings);
 
     @BeforeEach
     void order() {
@@ -49,7 +50,7 @@ class OrderWorkflowTest {
         when(repository.airportCountryId("AUH")).thenReturn(Optional.of(1));
         when(repository.airportCountryId("CAI")).thenReturn(Optional.of(2));
         when(users.findById(any())).thenReturn(Optional.empty());
-        when(details.lockDurationMinutes()).thenReturn(5);
+        when(settings.getValue(BookingDetailsService.LOCK_DURATION_MINUTES)).thenReturn(Optional.of("5"));
     }
 
     @Test
@@ -145,6 +146,16 @@ class OrderWorkflowTest {
         assertUnauthorized(() -> locks.toggle("O1", "R2", 42, "AGN1"));
         assertThatThrownBy(() -> locks.toggle("", null, 42, "AGN1")).hasMessage(OrderLockService.INVALID_ORDER_ID);
         verify(repository, never()).updateOrderLock(anyInt(), anyInt(), anyInt(), any());
+    }
+
+    @Test
+    void adminLocksAnOrderOfAnyAgency() {
+        assertThat(locks.toggleAsAdmin("O1", null, 42).locked()).isTrue();
+        verify(repository).updateOrderLock(eq(9), eq(1), eq(42), any());
+
+        order(1, 77); // the other rules stay
+        assertThatThrownBy(() -> locks.toggleAsAdmin("O1", null, 42)).hasMessage(OrderLockService.HELD_BY_ANOTHER_USER);
+        assertThat(locks.toggleAsAdmin("O1", null, 1).locked()).isFalse();
     }
 
     private Optional<String> refusal(String from, String to, String date, String time) {

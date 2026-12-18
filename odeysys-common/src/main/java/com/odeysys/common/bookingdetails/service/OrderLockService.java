@@ -6,6 +6,7 @@ import com.odeysys.common.bookingdetails.repository.OrderWorkflowRepository.Orde
 import com.odeysys.common.bookingdetails.repository.OrderWorkflowRepository.ProductRow;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.common.error.legacy.LegacyErrorModelException;
+import com.odeysys.common.settings.service.SystemSettingService;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Takes or releases control of an order, or of one of its bookings: legacy {@code MyBookingDaoImpl.lockUnlockOrderV2}.
@@ -37,21 +39,32 @@ public class OrderLockService {
 
     private final OrderWorkflowRepository repository;
     private final UserRepository users;
-    private final BookingDetailsService bookingDetails;
+    private final SystemSettingService settings;
 
     /** Legacy {@code PnrQueryLockResponse}. */
     @JsonPropertyOrder({"lockedBy", "lockedTime", "canReleaseLock", "lockById", "lockDurationMinutes", "locked"})
     public record LockResponse(String lockedBy, Date lockedTime, boolean canReleaseLock, Integer lockById,
                                Integer lockDurationMinutes, boolean locked) {}
 
+    /** For the portal: only an order of the user's agency. */
     @Transactional
     public LockResponse toggle(String orderId, String bookingRefNo, int userId, String agencyCode) {
+        return toggle(orderId, bookingRefNo, userId, agency -> agency != null && agency.equals(agencyCode));
+    }
+
+    /** For the admin: an order of any agency. The caller has checked that its branch is the user's. */
+    @Transactional
+    public LockResponse toggleAsAdmin(String orderId, String bookingRefNo, int userId) {
+        return toggle(orderId, bookingRefNo, userId, agency -> true);
+    }
+
+    private LockResponse toggle(String orderId, String bookingRefNo, int userId, Predicate<String> allowedAgency) {
         if (orderId == null || orderId.isEmpty()) {
             throw new LegacyErrorModelException(400, INVALID_ORDER_ID);
         }
         OrderRow order = repository.lockOrder(orderId).orElseThrow(() ->
                 new LegacyErrorModelException(409, String.format(BookingDetailsService.NOT_FOUND, orderId)));
-        if (order.agencyId() == null || !order.agencyId().equals(agencyCode)) {
+        if (!allowedAgency.test(order.agencyId())) {
             throw LegacyErrorModelException.unauthorized();
         }
         List<ProductRow> products = repository.products(order.id());
@@ -81,7 +94,7 @@ public class OrderLockService {
                 && (p.lockedReleasedBy() == userId || order.lastLockAcquiredBy() == userId));
         return new LockResponse(users.findById(userId).map(User::getFirstName).orElse(null),
                 wholeOrder ? order.lastModTime() : product.lastModTime(), canRelease, userId,
-                locked ? bookingDetails.lockDurationMinutes() : null, locked);
+                locked ? BookingDetailsService.lockDurationMinutes(settings) : null, locked);
     }
 
     private static void checkOrderLock(OrderRow order, List<ProductRow> products, int userId) {

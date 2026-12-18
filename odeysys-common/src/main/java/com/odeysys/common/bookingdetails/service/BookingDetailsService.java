@@ -208,7 +208,7 @@ public class BookingDetailsService {
         String lockHolderName = null;
         String lockerType = null;
         boolean portalUserHasNotReleasedLock = false;
-        int lockDuration = lockDurationMinutes();
+        int lockDuration = lockDurationMinutes(settings);
         if (o.lastLockAcquiredBy() > 0) {
             Optional<User> locker = user.apply(o.lastLockAcquiredBy());
             if (locker.isPresent() && o.lockedStatus() == 1) {
@@ -247,7 +247,7 @@ public class BookingDetailsService {
         return repository.organizationName(organizationId).orElse(organizationId);
     }
 
-    int lockDurationMinutes() {
+    static int lockDurationMinutes(SystemSettingService settings) {
         try {
             return settings.getValue(LOCK_DURATION_MINUTES).map(v -> Integer.parseInt(v.trim()))
                     .orElse(DEFAULT_LOCK_DURATION_MINUTES);
