@@ -1,6 +1,6 @@
 package com.odeysys.portal.quote.dto;
 
-import com.odeysys.portal.flight.dto.OffersResponse;
+import com.odeysys.common.flight.offer.OffersResponse;
 
 import java.util.List;
 

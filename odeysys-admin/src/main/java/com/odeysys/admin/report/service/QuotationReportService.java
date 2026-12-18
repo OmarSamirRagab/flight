@@ -69,7 +69,11 @@ public class QuotationReportService {
     }
 
     public LegacyXls excel(AdminSessionUser user, QuotationReportRequest request) {
-        List<QuoteRaw> rows = repository.find(request, filter(user, request), Page.of(0, null));
+        return sheet(repository.find(request, filter(user, request), Page.of(0, null)));
+    }
+
+    /** The quote spreadsheet, the same for the report and for My Quotes; without quotes it has only its title. */
+    public static LegacyXls sheet(List<QuoteRaw> rows) {
         LegacyXls xls = new LegacyXls("Quote Report", 18).title(" Quote Report ", 11, 3);
         if (!rows.isEmpty()) {
             xls.header(List.of("Sn No.", "Quote No.", "Client/ Passenger Name", "Email Id", "Product Type", "Date Created",
@@ -126,7 +130,8 @@ public class QuotationReportService {
         return "";
     }
 
-    private static LocalDate day(String value) {
+    /** Null when empty; 400 when it is not MM/dd/yyyy. */
+    public static LocalDate day(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
@@ -137,7 +142,8 @@ public class QuotationReportService {
         }
     }
 
-    private static String text(Timestamp time) {
+    /** As legacy {@code Timestamp.toString()}; "" when there is none. */
+    public static String text(Timestamp time) {
         return time == null ? "" : time.toString();
     }
 

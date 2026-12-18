@@ -17,6 +17,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
         "com.odeysys.common.json",
         "com.odeysys.common.messaging",
         "com.odeysys.common.otp",
+        "com.odeysys.common.quotation",
         "com.odeysys.common.security",
         "com.odeysys.common.settings",
         "com.odeysys.common.topup",

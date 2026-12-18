@@ -29,8 +29,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
-import static com.odeysys.admin.report.StatementSqlTest.cells;
-import static com.odeysys.admin.report.StatementSqlTest.workbook;
+import static com.odeysys.admin.report.ReportSheets.cells;
+import static com.odeysys.admin.report.ReportSheets.workbook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -53,7 +53,9 @@ class QuotationReportSqlTest {
         List.of("""
                         CREATE TABLE TT_TS_QUOTATION (QUOTATION_ID VARCHAR(50), QUOTATION_TYPE INT, AGENCY_ID INT,
                             AGENCY_NAME VARCHAR(150), BRANCH_ID INT, CLIENT_NAME VARCHAR(100), CLIENT_EMAIL_ID VARCHAR(250),
-                            CLIENT_COMPANY VARCHAR(150), STATUS INT, CREATION_TIME DATETIME, TRAVEL_DATE DATE, FLIGHT_WIDGET BLOB)""",
+                            CLIENT_COMPANY VARCHAR(150), STATUS INT, CREATION_TIME DATETIME, TRAVEL_DATE DATE, FLIGHT_WIDGET BLOB,
+                            REMARK VARCHAR(500), QUOTATION_TOTAL_PRICE DOUBLE, QUOTATION_CURRENCY VARCHAR(25),
+                            QUOTE_SAVE_FROM VARCHAR(50), CREATED_BY INT)""",
                 "CREATE TABLE TT_TS_QUOTATION_CLIENT (QUOTATION_ID VARCHAR(50), MOBILE_NO VARCHAR(20))",
                 "CREATE TABLE TT_ORGANIZATION (ORGANIZATION_ID VARCHAR(50), GROUP_ID INT, ORGANIZATION_TYPE INT, APPROVAL_STATUS INT, STATUS INT)",
                 "CREATE TABLE TT_USER_GROUP (GROUP_ID INT, GROUP_NAME VARCHAR(100), PARENT_GROUP INT)",
@@ -90,7 +92,7 @@ class QuotationReportSqlTest {
 
     private static void quote(JdbcClient jdbc, String id, int type, Integer agency, String agencyName, int branch, String client,
                               String email, int status, String created, String travel, byte[] widget) {
-        jdbc.sql("INSERT INTO TT_TS_QUOTATION VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)")
+        jdbc.sql("INSERT INTO TT_TS_QUOTATION VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 0, 'EGP', NULL, 0)")
                 .params(id, type, agency, agencyName, branch, client, email, status, created, travel, widget).update();
     }
 

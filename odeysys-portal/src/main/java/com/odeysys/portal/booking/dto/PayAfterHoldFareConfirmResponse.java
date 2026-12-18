@@ -1,8 +1,8 @@
 package com.odeysys.portal.booking.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.odeysys.portal.flight.dto.Money;
-import com.odeysys.portal.flight.dto.OffersResponse;
+import com.odeysys.common.flight.offer.Money;
+import com.odeysys.common.flight.offer.OffersResponse;
 
 import java.util.List;
 

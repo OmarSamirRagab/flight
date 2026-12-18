@@ -8,12 +8,9 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
-/** SQL of the saved quotes list ({@code TT_TS_QUOTATION} with its client and product rows). Read only. */
+/** SQL of the saved quotes list ({@code TT_TS_QUOTATION} with its client). Read only. */
 @Repository
 @RequiredArgsConstructor
 public class MyQuotesRepository {
@@ -24,10 +21,6 @@ public class MyQuotesRepository {
                            String clientEmail, LocalDateTime creationTime, LocalDate travelDate, String agencyName,
                            Integer status, Double totalPrice, String currency, String saveFrom, long createdBy,
                            int quotationType, byte[] flightWidget, String mobileNo) {
-    }
-
-    /** The two option blobs of one product row (one of them is set). */
-    public record ProductBlobs(byte[] flightOption, byte[] roundTripOption) {
     }
 
     private record Filter(String where, List<Object> params) {
@@ -96,23 +89,6 @@ public class MyQuotesRepository {
                             rs.getString(12), rs.getLong(13), rs.getInt(14), rs.getBytes(15), rs.getString(16));
                 })
                 .list();
-    }
-
-    /** Product blobs by quotation id, in product order. */
-    public Map<String, List<ProductBlobs>> findProducts(Collection<String> quotationIds) {
-        Map<String, List<ProductBlobs>> result = new LinkedHashMap<>();
-        if (quotationIds.isEmpty()) {
-            return result;
-        }
-        String marks = String.join(",", quotationIds.stream().map(id -> "?").toList());
-        jdbc.sql("SELECT QUOTATION_ID, FLIGHTOPTION, ROUNDTRIP_FLIGHTOPTION FROM TT_TS_QUOTATION_PRODUCTS"
-                        + " WHERE QUOTATION_ID IN (" + marks + ") ORDER BY QUOTATION_ID, PRODUCT_SEQ")
-                .params(new ArrayList<>(quotationIds))
-                .query(rs -> {
-                    result.computeIfAbsent(rs.getString(1), k -> new ArrayList<>())
-                            .add(new ProductBlobs(rs.getBytes(2), rs.getBytes(3)));
-                });
-        return result;
     }
 
     private static void prefix(StringBuilder sql, List<Object> params, String value, String column) {

@@ -1,4 +1,4 @@
-package com.odeysys.portal.flight.dto;
+package com.odeysys.common.flight.offer;
 
 import java.math.BigDecimal;
 

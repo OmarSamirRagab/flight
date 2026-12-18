@@ -26,8 +26,8 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import java.util.List;
 import java.util.UUID;
 
-import static com.odeysys.admin.report.StatementSqlTest.cells;
-import static com.odeysys.admin.report.StatementSqlTest.workbook;
+import static com.odeysys.admin.report.ReportSheets.cells;
+import static com.odeysys.admin.report.ReportSheets.workbook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

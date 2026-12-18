@@ -2,8 +2,8 @@ package com.odeysys.portal.booking.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.odeysys.common.flight.model.SupplierValidation;
-import com.odeysys.portal.flight.dto.Money;
-import com.odeysys.portal.flight.dto.OffersResponse;
+import com.odeysys.common.flight.offer.Money;
+import com.odeysys.common.flight.offer.OffersResponse;
 
 /**
  * {@code GET /v2/booking/pax-details} (legacy {@code PaxDetailsResponseDto}, {@code @JsonInclude(NON_EMPTY)}: false and

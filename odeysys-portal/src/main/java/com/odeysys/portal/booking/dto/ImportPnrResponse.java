@@ -1,11 +1,11 @@
 package com.odeysys.portal.booking.dto;
 
-import com.odeysys.portal.flight.dto.BaggageDetailsType;
-import com.odeysys.portal.flight.dto.JourneyType;
-import com.odeysys.portal.flight.dto.OfferType;
-import com.odeysys.portal.flight.dto.OffersResponse;
-import com.odeysys.portal.flight.dto.PriceClassType;
-import com.odeysys.portal.flight.dto.SegmentType;
+import com.odeysys.common.flight.offer.BaggageDetailsType;
+import com.odeysys.common.flight.offer.JourneyType;
+import com.odeysys.common.flight.offer.OfferType;
+import com.odeysys.common.flight.offer.OffersResponse;
+import com.odeysys.common.flight.offer.PriceClassType;
+import com.odeysys.common.flight.offer.SegmentType;
 
 import java.util.List;
 import java.util.Map;

@@ -1,12 +1,12 @@
-package com.odeysys.portal.quote.service;
+package com.odeysys.common.quotation;
 
+import com.odeysys.common.flight.offer.OfferType;
+import com.odeysys.common.flight.offer.OffersResponse;
+import com.odeysys.common.flight.offer.PassengerFareBreakdown;
+import com.odeysys.common.flight.offer.SegmentType;
+import com.odeysys.common.flight.offer.TaxType;
 import com.odeysys.common.quotation.serial.LegacySerialReader;
 import com.odeysys.common.quotation.serial.LegacySerialReader.Obj;
-import com.odeysys.portal.flight.dto.OfferType;
-import com.odeysys.portal.flight.dto.OffersResponse;
-import com.odeysys.portal.flight.dto.PassengerFareBreakdown;
-import com.odeysys.portal.flight.dto.SegmentType;
-import com.odeysys.portal.flight.dto.TaxType;
 import com.ws.services.flight.bean.flightsearch.FlightFare;
 import com.ws.services.flight.bean.flightsearch.FlightLegs;
 import com.ws.services.flight.bean.flightsearch.FlightOption;
@@ -121,7 +121,7 @@ class SavedOfferMapperTest {
         assertThat(adult.typeCode()).isEqualTo("ADT");
         assertThat(adult.totalBaseAmount().amount()).isEqualTo(new BigDecimal("1158.50"));
         assertThat(adult.changeFees()).isEqualTo(new TaxType("ChangeFee%",
-                new com.odeysys.portal.flight.dto.Money(BigDecimal.valueOf(100.0), "")));
+                new com.odeysys.common.flight.offer.Money(BigDecimal.valueOf(100.0), "")));
         assertThat(adult.cancelFees().code()).isEqualTo("CancelFee");
         assertThat(adult.cancelFees().amount().currency()).isEqualTo("SAR");
         assertThat(adult.segmentDetails()).hasSize(2);

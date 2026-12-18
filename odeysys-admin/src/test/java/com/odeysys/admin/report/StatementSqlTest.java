@@ -9,9 +9,7 @@ import com.odeysys.admin.report.repository.ReportScopeRepository;
 import com.odeysys.admin.report.repository.StatementRepository;
 import com.odeysys.admin.report.service.ReportScopeService;
 import com.odeysys.admin.report.service.StatementService;
-import com.odeysys.common.excel.LegacyXls;
 import com.odeysys.common.error.exception.ForbiddenException;
-import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.junit.jupiter.api.AfterEach;
@@ -21,13 +19,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
-import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.io.ByteArrayInputStream;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static com.odeysys.admin.report.ReportSheets.cells;
+import static com.odeysys.admin.report.ReportSheets.workbook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -166,20 +163,5 @@ class StatementSqlTest {
         List<String> all = cells(row);
         return List.of(all.get(0), all.get(9), all.get(10), all.get(11), all.get(13), all.get(14), all.get(15), all.get(16),
                 all.get(17));
-    }
-
-    static HSSFWorkbook workbook(LegacyXls xls) throws Exception {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        xls.writeTo(response, "x.xls");
-        return new HSSFWorkbook(new ByteArrayInputStream(response.getContentAsByteArray()));
-    }
-
-    static List<String> cells(Row row) {
-        List<String> values = new ArrayList<>();
-        row.forEach(cell -> values.add(switch (cell.getCellType()) {
-            case NUMERIC -> String.valueOf(cell.getNumericCellValue());
-            default -> cell.getStringCellValue();
-        }));
-        return values;
     }
 }

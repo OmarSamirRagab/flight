@@ -7,13 +7,13 @@ import com.odeysys.common.bookingdetails.service.BookedPassengersService.Journey
 import com.odeysys.common.flight.model.ConfirmedFlight;
 import com.odeysys.common.flight.model.FlightOffer;
 import com.odeysys.common.flight.model.TripType;
+import com.odeysys.common.flight.offer.JourneyType;
+import com.odeysys.common.flight.offer.OfferType;
+import com.odeysys.common.flight.offer.OffersResponse;
 import com.odeysys.common.flight.repository.HeldBookingRepository;
 import com.odeysys.common.flight.repository.PayAfterHoldQuoteStore;
 import com.odeysys.common.flight.service.ConfirmedFlightLoader;
 import com.odeysys.portal.auth.model.PortalSessionUser;
-import com.odeysys.portal.flight.dto.JourneyType;
-import com.odeysys.portal.flight.dto.OfferType;
-import com.odeysys.portal.flight.dto.OffersResponse;
 import com.odeysys.portal.flight.service.SearchResponseMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

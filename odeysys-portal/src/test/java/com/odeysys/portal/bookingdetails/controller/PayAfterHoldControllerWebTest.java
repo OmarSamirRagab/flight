@@ -2,6 +2,7 @@ package com.odeysys.portal.bookingdetails.controller;
 
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
+import com.odeysys.common.flight.offer.Money;
 import com.odeysys.common.security.SessionAttributes;
 import com.odeysys.common.user.model.User;
 import com.odeysys.common.user.repository.UserRepository;
@@ -12,7 +13,6 @@ import com.odeysys.portal.booking.dto.PayAfterHoldFareConfirmResponse;
 import com.odeysys.portal.booking.dto.PayAfterHoldRequest;
 import com.odeysys.portal.booking.service.PayAfterHoldPortalService;
 import com.odeysys.portal.config.SecurityConfig;
-import com.odeysys.portal.flight.dto.Money;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

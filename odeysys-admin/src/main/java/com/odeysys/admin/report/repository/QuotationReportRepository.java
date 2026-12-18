@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * SQL of the admin quotation report (legacy {@code MidOfficeQuotationDaoImpl}, called from the report): the quotes of one
+ * SQL of the admin quotation report and of My Quotes (legacy {@code MidOfficeQuotationDaoImpl}): the quotes of one
  * branch, every value bound.
  */
 @Repository
@@ -24,10 +24,14 @@ public class QuotationReportRepository {
 
     public record QuoteRaw(String quotationId, String clientName, String company, String mobileNo, String email,
                            Timestamp created, Timestamp travel, String agencyName, Integer status, int type,
-                           byte[] flightWidget) {
+                           byte[] flightWidget, String remark, Double price, String currency, String savedFrom,
+                           long createdBy, int branchId, int agencyId) {
     }
 
-    /** Which quotes: of the branches, for the agencies, between the two days of creation or travel (both optional). */
+    /**
+     * Which quotes: of the branches, for the agencies (null for every quote of the branches, their own included), between
+     * the two days of creation or travel (both optional).
+     */
     public record Filter(List<Integer> branchIds, List<Integer> agencyIds, LocalDate from, LocalDate to) {
     }
 
@@ -45,26 +49,24 @@ public class QuotationReportRepository {
                 SELECT qm.QUOTATION_ID, qm.CLIENT_NAME, qm.CLIENT_COMPANY,
                        (SELECT c.MOBILE_NO FROM TT_TS_QUOTATION_CLIENT c WHERE c.QUOTATION_ID = qm.QUOTATION_ID LIMIT 1),
                        qm.CLIENT_EMAIL_ID, qm.CREATION_TIME, qm.TRAVEL_DATE, qm.AGENCY_NAME, qm.STATUS, qm.QUOTATION_TYPE,
-                       qm.FLIGHT_WIDGET
+                       qm.FLIGHT_WIDGET, qm.REMARK, qm.QUOTATION_TOTAL_PRICE, qm.QUOTATION_CURRENCY, qm.QUOTE_SAVE_FROM,
+                       qm.CREATED_BY, qm.BRANCH_ID, qm.AGENCY_ID
                 FROM TT_TS_QUOTATION qm""" + where(request, filter, params)
                 + " ORDER BY qm.CREATION_TIME DESC, qm.QUOTATION_ID";
         return jdbc.sql(page.limit(sql, params)).params(params)
                 .query((rs, i) -> new QuoteRaw(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getString(5), JdbcTimes.timestamp(rs, 6), JdbcTimes.timestamp(rs, 7), rs.getString(8),
-                        rs.getObject(9) == null ? null : rs.getInt(9), rs.getInt(10), rs.getBytes(11)))
+                        rs.getObject(9) == null ? null : rs.getInt(9), rs.getInt(10), rs.getBytes(11), rs.getString(12),
+                        rs.getObject(13) == null ? null : rs.getDouble(13), rs.getString(14), rs.getString(15), rs.getLong(16),
+                        rs.getInt(17), rs.getInt(18)))
                 .list();
     }
 
     private static String where(QuotationReportRequest request, Filter filter, List<Object> params) {
         StringBuilder sql = new StringBuilder(" WHERE 1 = 1");
         in(sql, params, "qm.BRANCH_ID", filter.branchIds());
-        List<Integer> agencies = filter.agencyIds().stream().filter(id -> id != ReportOwners.ALL_AGENCIES).toList();
-        if (filter.agencyIds().contains(ReportOwners.ALL_AGENCIES)) {
-            sql.append(" AND qm.AGENCY_ID IS NOT NULL");
-        } else if (agencies.isEmpty()) {
-            sql.append(" AND qm.AGENCY_ID IS NULL");
-        } else {
-            in(sql, params, "qm.AGENCY_ID", agencies);
+        if (filter.agencyIds() != null) {
+            agencies(sql, params, filter.agencyIds());
         }
         like(sql, params, "qm.QUOTATION_ID", request.quotesNo(), false);
         like(sql, params, "qm.CLIENT_NAME", request.name(), false);
@@ -85,6 +87,17 @@ public class QuotationReportRepository {
             statuses.forEach(status -> params.add(status.trim()));
         }
         return sql.toString();
+    }
+
+    private static void agencies(StringBuilder sql, List<Object> params, List<Integer> agencyIds) {
+        List<Integer> agencies = agencyIds.stream().filter(id -> id != ReportOwners.ALL_AGENCIES).toList();
+        if (agencyIds.contains(ReportOwners.ALL_AGENCIES)) {
+            sql.append(" AND qm.AGENCY_ID IS NOT NULL");
+        } else if (agencies.isEmpty()) {
+            sql.append(" AND qm.AGENCY_ID IS NULL");
+        } else {
+            in(sql, params, "qm.AGENCY_ID", agencies);
+        }
     }
 
     private static void in(StringBuilder sql, List<Object> params, String column, List<Integer> ids) {

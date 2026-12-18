@@ -163,6 +163,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Operating countries (`/Admin2/operatingCountry`) | `GET {id}`, `GET check-duplicate`, `POST`, `PUT {id}`, `PATCH approveOrReject` |
 | Lists of the operating country page | `GET /Master2/Branch/operatingCountry/{id}`, `GET /Master2/country/searchCountry`, `GET /Master2/currency` |
 | Country POS drop-down (agency assignment) | `GET /Master2/Branch/countryPOS-branches` |
+| My Quotes (`/Admin2/booking`) | `POST myQuotes`, `POST downloadMyQuotes`, `PATCH rejectMyQuotesStatus/{quotesNo}`. **Not ported:** `POST getPortalSession` (with the booking pages) |
 | Agency categories (`/Admin2/orgcategories`) | `GET` (search), `GET unassigned-attributes`, `GET {id}`, `POST`, `PUT {id}`, `PATCH {id}/status?status` |
 | Agency assignment (`/Admin2/agency-assignment`) | `GET` (search), `GET {id}?fullData`, `GET export?categoryIds` (.xls), `POST`, `PUT {id}/overwrite`, `PATCH {id}/assign`, `PATCH {id}/unassign`, `PATCH {id}/status?status` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
@@ -244,6 +245,12 @@ rejected or reopened (409; legacy allowed it), approving it again changes nothin
 400 (legacy then ignored the status too); the agency's phone has its own country code (legacy put the contact's code before
 it). As in legacy every admin sees all requests, nobody is mailed, and the frontend approves a request with a second call
 after the agency is added.
+My Quotes: limited to the user's branches like the reports, 403 for another branch (legacy gave no rows); without an agency
+it is every quote of the branch. The spreadsheet holds every match (legacy stopped at 10 quotes). Rejecting a quote that does
+not exist or belongs to another branch is 404 (legacy answered `true`, and let anyone reject any quote); the reason has to be
+1 to 6 and the status 2. Either day may be left out, and a day that does not parse is 400. A saved flight can be viewed but
+not booked yet: the page's next step needs `getPortalSession` and the admin fare confirmation. The saved flights come
+without `metadata`, as in the portal.
 Operating countries: a change is one transaction, and one that fails is an error (legacy answered 201 or 204 even when
 nothing was saved). A taken name is 409 on create, rename and approval; legacy checked it only before an approval, which it
 then skipped while answering 204. The stored name is checked, not the one in the request. An unknown id, or the id of a
