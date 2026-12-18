@@ -160,6 +160,9 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
 | Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
+| Operating countries (`/Admin2/operatingCountry`) | `GET {id}`, `GET check-duplicate`, `POST`, `PUT {id}`, `PATCH approveOrReject` |
+| Lists of the operating country page | `GET /Master2/Branch/operatingCountry/{id}`, `GET /Master2/country/searchCountry`, `GET /Master2/currency` |
+| Country POS drop-down (agency assignment) | `GET /Master2/Branch/countryPOS-branches` |
 | Agency categories (`/Admin2/orgcategories`) | `GET` (search), `GET unassigned-attributes`, `GET {id}`, `POST`, `PUT {id}`, `PATCH {id}/status?status` |
 | Agency assignment (`/Admin2/agency-assignment`) | `GET` (search), `GET {id}?fullData`, `GET export?categoryIds` (.xls), `POST`, `PUT {id}/overwrite`, `PATCH {id}/assign`, `PATCH {id}/unassign`, `PATCH {id}/status?status` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
@@ -241,6 +244,13 @@ rejected or reopened (409; legacy allowed it), approving it again changes nothin
 400 (legacy then ignored the status too); the agency's phone has its own country code (legacy put the contact's code before
 it). As in legacy every admin sees all requests, nobody is mailed, and the frontend approves a request with a second call
 after the agency is added.
+Operating countries: a change is one transaction, and one that fails is an error (legacy answered 201 or 204 even when
+nothing was saved). A taken name is 409 on create, rename and approval; legacy checked it only before an approval, which it
+then skipped while answering 204. The stored name is checked, not the one in the request. An unknown id, or the id of a
+branch or agency, is 404. An approval status other than 1 and 2 (0 to 2 on an edit) is 400. An edit keeps who created the
+country and when. One added by company staff waits for approval like any other (legacy stored no approval status). Nothing
+is written to the audit log, as in legacy. The airlines of a new country are added without the `AIRLINE_MAP_PRC` procedure.
+`countryPOS-branches` answers an empty list to a user without branches (legacy 500); only super admins see every branch.
 Agency categories: `PUT` answers the category as saved (legacy answered it as it was before), and a missing `isDefault`,
 `haveDefaultValue` or `canEdit` keeps the stored value (the edit page never sends the first two, so in legacy every edit
 cleared them). Attributes that are not sent stay, as in legacy. A category with `canEdit` false (Classification) cannot be

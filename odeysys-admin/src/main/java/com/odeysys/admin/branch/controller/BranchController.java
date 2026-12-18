@@ -6,8 +6,11 @@ import com.odeysys.admin.branch.dto.BranchContact;
 import com.odeysys.admin.branch.dto.BranchDetails;
 import com.odeysys.admin.branch.dto.BranchOption;
 import com.odeysys.admin.branch.dto.BranchesByCountryRequest;
+import com.odeysys.admin.branch.dto.CountryBranch;
+import com.odeysys.admin.branch.dto.CountryPos;
 import com.odeysys.admin.branch.service.BranchService;
 import com.odeysys.admin.common.dto.IdName;
+import com.odeysys.common.web.PaginatedResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /** Branches; same paths and bodies as legacy {@code BranchControllerV2}. Only the drop-downs and what the agency
- * form needs are ported. */
+ * and operating country pages need are ported. */
 @RestController
 @RequestMapping("/Master2/Branch")
 @RequiredArgsConstructor
@@ -56,5 +59,19 @@ public class BranchController {
     @PostMapping("/operatingCountry")
     public List<IdName> branchesByCountry(@RequestBody @Valid BranchesByCountryRequest request) {
         return branchService.branchesByCountry(request.operatingCountryIds());
+    }
+
+    /** Every branch of one operating country, for its pop-up. */
+    @GetMapping("/operatingCountry/{operatingCountryId}")
+    public PaginatedResponse<CountryBranch> branchesOfCountry(@PathVariable int operatingCountryId,
+                                                              @RequestParam(required = false) Integer page,
+                                                              @RequestParam(required = false) Integer size) {
+        return branchService.branchesOfCountry(operatingCountryId, page, size);
+    }
+
+    /** The countries (not operating countries) in which the logged-in user has branches. */
+    @GetMapping("/countryPOS-branches")
+    public List<CountryPos> countryPos(@AuthenticationPrincipal AdminSessionUser user) {
+        return branchService.countryPos(user);
     }
 }

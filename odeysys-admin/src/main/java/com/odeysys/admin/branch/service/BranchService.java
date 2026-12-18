@@ -8,10 +8,14 @@ import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.branch.dto.BranchContact;
 import com.odeysys.admin.branch.dto.BranchDetails;
 import com.odeysys.admin.branch.dto.BranchOption;
+import com.odeysys.admin.branch.dto.CountryBranch;
+import com.odeysys.admin.branch.dto.CountryPos;
 import com.odeysys.admin.branch.repository.BranchRepository;
 import com.odeysys.admin.common.dto.IdName;
+import com.odeysys.admin.common.repository.Page;
 import com.odeysys.admin.staff.model.UserType;
 import com.odeysys.common.error.exception.NotFoundException;
+import com.odeysys.common.web.PaginatedResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -55,5 +59,13 @@ public class BranchService {
     /** Active and approved branches of the countries, whoever asks (as legacy). */
     public List<IdName> branchesByCountry(List<Integer> operatingCountryIds) {
         return operatingCountryIds.isEmpty() ? List.of() : branches.findUsableByCountries(operatingCountryIds);
+    }
+
+    public PaginatedResponse<CountryBranch> branchesOfCountry(int operatingCountryId, Integer page, Integer size) {
+        return branches.findByCountry(operatingCountryId, Page.of(page, size));
+    }
+
+    public List<CountryPos> countryPos(AdminSessionUser user) {
+        return branches.findCountryPos(AgencyScope.of(user));
     }
 }
