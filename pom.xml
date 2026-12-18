@@ -24,6 +24,8 @@
         <module>odeysys-gds</module>
         <module>odeysys-portal</module>
         <module>odeysys-admin</module>
+        <!-- Portal and admin together: one process, one port. Uses the two modules above as they are. -->
+        <module>odeysys-server</module>
     </modules>
 
     <properties>

@@ -1,0 +1,9 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Portal + Admin" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="odeysys-server" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.odeysys.server.ServerApplication" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

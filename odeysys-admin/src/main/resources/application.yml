@@ -87,7 +87,7 @@ odeysys:
     accept: ${NDC_MESSAGING_ACCEPT:application/json}
   web:
     # Comma-separated admin frontend origins, like the legacy "allowed.origins" property.
-    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200}
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8500}
     correlation-header: ${CORRELATION_HEADER:X-Correlation-Id}
 
 management:

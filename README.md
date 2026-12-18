@@ -52,7 +52,15 @@ Requirements: JDK 21+ and Maven 3.6.3+.
 mvn clean verify                                  # build + tests
 java -jar odeysys-portal/target/odeysysportal.jar # with the environment below
 java -jar odeysys-admin/target/odeysysadmin.jar   # admin app (default port 8081), see "Admin app" below
+java -jar odeysys-server/target/odeysysserver.jar # both in one process on one port (default 8080)
 ```
+
+**Portal and admin in one server** (module `odeysys-server`, main class `com.odeysys.server.ServerApplication`): one
+process and one port, `/odeysysportal` and `/odeysysadmin`, as the two legacy WARs on one WildFly. They stay two
+separate Spring applications (beans, sessions, database pools) sharing only Tomcat; if one cannot start, neither stays
+up. It needs the environment of both apps. Variables of the same name apply to both: `ALLOWED_ORIGINS` must list the
+portal and the admin frontend, and `DB_POOL_SIZE` is per app, so the process opens up to twice that many connections.
+The two apps can still run separately.
 
 | Variable | Meaning |
 |---|---|

@@ -176,7 +176,7 @@ class AdminPasswordServiceTest {
         service.sendResetLink("ann");
 
         ArgumentCaptor<Map<String, String>> values = ArgumentCaptor.forClass(Map.class);
-        verify(mail).render(eq("mail/changeForgetPassword.html"), values.capture());
+        verify(mail).render(eq("mail/adminChangeForgetPassword.html"), values.capture());
         String link = values.getValue().get("xxxPasswordResetLink");
         assertThat(link).startsWith("https://admin.example/auth/reset?uid=" + b64("9") + "&token=");
         assertThat(values.getValue()).containsEntry("xxxContactPersonName", "Ann ")

@@ -214,7 +214,7 @@ public class AdminPasswordService {
         values.put("xxxMailImg", assets + "mail.png");
         values.put("xxxPhoneImg", assets + "phn.png");
         try {
-            String body = mail.render("mail/changeForgetPassword.html", values);
+            String body = mail.render("mail/adminChangeForgetPassword.html", values);
             long notificationId = mail.record(new MailService.Notification(subject, to,
                     properties.mail().fromAddress(), body, MailService.STATUS_SENT, organizationId,
                     EMAIL_OPERATION_FORGOT_PASSWORD));
