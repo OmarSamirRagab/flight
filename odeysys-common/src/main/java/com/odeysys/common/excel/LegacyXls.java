@@ -83,7 +83,13 @@ public final class LegacyXls {
         return this;
     }
 
-    /** Title alone in cell {@code firstColumn} of the first row, centered and merged up to {@code lastColumn}; no blank row. */
+    /** An empty row, for the sheets that start or go on after one. */
+    public LegacyXls blankRow() {
+        sheet.createRow(nextRow++);
+        return this;
+    }
+
+    /** Title alone in cell {@code firstColumn} of the next row, centered and merged up to {@code lastColumn}; no blank row. */
     public LegacyXls mergedTitle(int firstColumn, int lastColumn, String title) {
         Row row = sheet.createRow(nextRow++);
         Cell cell = row.createCell(firstColumn);
@@ -92,7 +98,7 @@ public final class LegacyXls {
         centered.cloneStyleFrom(titleStyle);
         centered.setAlignment(HorizontalAlignment.CENTER);
         cell.setCellStyle(centered);
-        sheet.addMergedRegion(new CellRangeAddress(0, 0, firstColumn, lastColumn));
+        sheet.addMergedRegion(new CellRangeAddress(row.getRowNum(), row.getRowNum(), firstColumn, lastColumn));
         return this;
     }
 
