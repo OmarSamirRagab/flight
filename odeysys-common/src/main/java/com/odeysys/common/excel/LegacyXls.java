@@ -29,6 +29,7 @@ public final class LegacyXls {
     private final CellStyle titleStyle;
     private final CellStyle headerStyle;
     private CellStyle dateStyle;
+    private CellStyle rowStyle;
     private int nextRow;
 
     public LegacyXls(String sheetName, int defaultColumnWidth) {
@@ -48,6 +49,14 @@ public final class LegacyXls {
         style.setFillForegroundColor(fill.getIndex());
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         return style;
+    }
+
+    /** Centers the header and the data cells added from now on. */
+    public LegacyXls centered() {
+        headerStyle.setAlignment(HorizontalAlignment.CENTER);
+        rowStyle = workbook.createCellStyle();
+        rowStyle.setAlignment(HorizontalAlignment.CENTER);
+        return this;
     }
 
     /** Title in A1, merged over {@code mergedColumns} columns, followed by one blank row. */
@@ -115,6 +124,7 @@ public final class LegacyXls {
         for (int i = 0; i < values.size(); i++) {
             Object value = values.get(i);
             Cell cell = row.createCell(i);
+            cell.setCellStyle(rowStyle);
             if (value instanceof Number number) {
                 cell.setCellValue(number.doubleValue());
             } else if (value instanceof LocalDateTime time) {

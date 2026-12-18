@@ -160,6 +160,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Agents (`/userManagement2/agent`) | `GET ?agentId=<agency group id>` (search), `GET {id}`, `PATCH {id}`, `PATCH {id}/status` |
 | Agencies (`/Admin2/agency`) | `POST search`, `GET {id}`, `POST by-branch`, `GET agencies`, `POST staff`, `GET is-unique-name` (true when the name is taken), `GET product-options`, `PATCH approveOrReject`, `POST` (header `Idempotency-Key`), `PUT {id}` |
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
+| Agency assignment (`/Admin2/agency-assignment`) | `GET` (search), `GET {id}?fullData`, `GET export?categoryIds` (.xls), `POST`, `PUT {id}/overwrite`, `PATCH {id}/assign`, `PATCH {id}/unassign`, `PATCH {id}/status?status` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
 | Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment`, `POST financeReport`, `POST downloadFinanceReport` (.csv in a zip), `POST agency-wallet`, `POST download-agency-wallet-report-excel`, `GET wallet-history-report`, `GET wallet-history-report/download`, `GET /`, `POST AR-ledger`, `POST download-AR-ledger-report-excel` (.xlsx) ( each spreadsheet holds every row) |
@@ -239,6 +240,15 @@ rejected or reopened (409; legacy allowed it), approving it again changes nothin
 400 (legacy then ignored the status too); the agency's phone has its own country code (legacy put the contact's code before
 it). As in legacy every admin sees all requests, nobody is mailed, and the frontend approves a request with a second call
 after the agency is added.
+Agency assignment: a change is one transaction with the category locked (legacy's overwrite deleted the agencies first, and
+lost them when the rest failed; two changes at once could give an agency two attributes of a single-choice category). The
+chosen agencies must belong to the chosen branches, else 400 (legacy stored any number); no agency is 400 (legacy 500). A
+change uses the category and attribute of the assignment, not those of the body. Overwriting with all agencies of a branch
+works when they already have this attribute (legacy 409). `status` is set as sent (legacy ignored it and switched, so a page
+that was out of date did the opposite) and switched only when it is missing. An unknown assignment is 400 everywhere (legacy
+500 for `GET {id}` and the status), an unknown category 404 and an export of several categories 400 (legacy 500). The list is
+in the order of creation. As in legacy every admin changes the agencies of all branches, removing the last agency deletes the
+assignment, and classification C always keeps one.
 Top-ups: only a top-up that waits for approval can be approved or rejected, anything else is 409 (legacy answered 200; one
 still to be paid online was credited, even by a rejection), an unknown one or one of another branch is 404; the top-up and
 the wallet are locked, so two approvals at once credit once (legacy could credit twice). `SETTLEMENT_DETAILS` keeps the
