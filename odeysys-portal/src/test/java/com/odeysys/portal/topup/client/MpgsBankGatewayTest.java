@@ -64,7 +64,7 @@ class MpgsBankGatewayTest {
                 base + "/order/{orderId}/transaction/{transactionId}", "M1", "Shop", "merchant.M1", "test", 5000);
         MpgsAccount empty = new MpgsAccount("", "", "", "", null, "", "", null);
         gateway = new MpgsBankGateway(new MpgsClient(new PaymentGatewayProperties(Map.of("banque-misr", account,
-                "credit-agricole", account, "credit-agricole-USD", empty), null), JSON));
+                "credit-agricole", account, "credit-agricole-USD", empty)), JSON));
     }
 
     @AfterEach

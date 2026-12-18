@@ -53,7 +53,8 @@ public class TopUpApprovalRepository {
                 .param(orderId).query(String.class).optional().orElse(null);
     }
 
-    private boolean isInBranches(String organization, int userId) {
+    /** The agency or branch is, or belongs to, a branch the user is assigned to. */
+    public boolean isInBranches(String organization, int userId) {
         return jdbc.sql("""
                         SELECT COUNT(*) FROM TT_ORGANIZATION o
                         JOIN TT_USER_GROUP g ON g.GROUP_ID = o.GROUP_ID

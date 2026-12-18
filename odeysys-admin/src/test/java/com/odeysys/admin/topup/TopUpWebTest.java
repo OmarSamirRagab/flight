@@ -4,6 +4,8 @@ import com.odeysys.admin.auth.model.AdminSessionUser;
 import com.odeysys.admin.common.repository.EnumValueRepository.EnumValue;
 import com.odeysys.admin.config.SecurityConfig;
 import com.odeysys.admin.topup.controller.TopUpController;
+import com.odeysys.admin.topup.dto.CheckPaymentRequest;
+import com.odeysys.admin.topup.dto.PaymentStatus;
 import com.odeysys.admin.topup.dto.TopUpActionRequest;
 import com.odeysys.admin.topup.dto.TopUpMessage;
 import com.odeysys.admin.topup.dto.TopUpRow;
@@ -11,6 +13,7 @@ import com.odeysys.admin.topup.dto.TopUpSearchRequest;
 import com.odeysys.admin.topup.dto.AddTopUpRequest;
 import com.odeysys.admin.topup.service.AddTopUpService;
 import com.odeysys.admin.topup.service.TopUpApprovalService;
+import com.odeysys.admin.topup.service.TopUpPaymentCheckService;
 import com.odeysys.admin.topup.service.TopUpSearchService;
 import com.odeysys.common.config.CommonInfrastructureConfig;
 import com.odeysys.common.config.JacksonCompatibilityConfig;
@@ -72,6 +75,9 @@ class TopUpWebTest {
 
     @MockitoBean
     private AddTopUpService add;
+
+    @MockitoBean
+    private TopUpPaymentCheckService check;
 
     @MockitoBean
     private UserRepository userRepository;
@@ -148,6 +154,21 @@ class TopUpWebTest {
             mvc.perform(json(post(PATH + "/"), body).session(session)).andExpect(status().isBadRequest());
         }
         mvc.perform(json(post(PATH + "/"), "{}")).andExpect(status().isTemporaryRedirect());
+    }
+
+    @Test
+    void checksAFawryPayment() throws Exception {
+        MockHttpSession session = loggedIn();
+        when(check.check(any(), eq(new CheckPaymentRequest("T1", "0")))).thenReturn(new PaymentStatus("PAID", "963", null, "U==", true));
+        mvc.perform(json(post(PATH + "/check-status"), """
+                        {"topUpRefNumber": "T1", "paymentGatewayEnum": 0, "organizationCode": "AGN20", "createdBy": "77"}""").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"orderStatus\":\"PAID\",\"paymentRefNumber\":\"963\",\"errorMessage\":null,"
+                        + "\"merchantRefNumber\":\"U==\",\"statusChanged\":true}"));
+        for (String body : List.of("{}", "{\"topUpRefNumber\":\"T1\",\"paymentGatewayEnum\":1}")) {
+            mvc.perform(json(post(PATH + "/check-status"), body).session(session)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(json(post(PATH + "/check-status"), "{}")).andExpect(status().isTemporaryRedirect());
     }
 
     @Test

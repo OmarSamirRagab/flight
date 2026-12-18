@@ -64,6 +64,13 @@ odeysys:
       upload-dir: ${FILES_UPLOAD_DIR}   # legacy uplift.temp.dir.path
       store-path: /fstore/org/          # legacy tt.org.file.path
     booking-ref-prefix: ${BOOKING_REF_PREFIX}   # legacy booking.ref.pref, the same value as the portal's
+  payment:
+    # Asks Fawry for the status of a top-up (POST /Admin2/topup/check-status); the same values as the portal's. Without
+    # them the app runs and only that check fails.
+    fawry:
+      merchant-code: ${FAWRY_MERCHANT_CODE:}
+      secure-key: ${FAWRY_SECURE_KEY:}
+      status-url: ${FAWRY_STATUS_URL:}
   security:
     login-attempts:
       # Must equal the legacy odeysys.loginattemp.* values of the environment (the counter in Redis is shared with

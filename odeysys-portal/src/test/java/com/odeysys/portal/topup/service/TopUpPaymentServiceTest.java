@@ -9,12 +9,16 @@ import com.odeysys.common.file.AttachmentStore;
 import com.odeysys.common.error.exception.ConflictException;
 import com.odeysys.portal.financial.enums.PaymentErrorCode;
 import com.odeysys.portal.financial.service.PaymentModePolicy;
-import com.odeysys.portal.topup.client.FawryClient;
 import com.odeysys.portal.topup.client.MpgsClient;
 import com.odeysys.portal.topup.client.PaymentGatewayProperties;
 import com.odeysys.portal.topup.dto.CardRequest;
+import com.odeysys.portal.topup.dto.FawryCallback;
+import com.odeysys.common.error.legacy.LegacyApiException;
+import com.odeysys.common.topup.client.FawryClient;
+import com.odeysys.common.topup.model.FawryPayment;
 import com.odeysys.common.topup.model.StoredTopUp;
 import com.odeysys.common.topup.model.TopUp;
+import com.odeysys.common.topup.service.FawryPaymentService;
 import com.odeysys.portal.topup.repository.TopUpPaymentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +50,8 @@ class TopUpPaymentServiceTest {
             new PaymentGatewayProperties.MpgsAccount("https://gw/session", "https://gw/order/{orderId}",
                     "https://gw/order/{orderId}/transaction/{transactionId}", "M1", "Shop", "u", "p", 1000);
     private final PaymentModePolicy paymentModes = mock(PaymentModePolicy.class);
+    private final FawryClient fawry = mock(FawryClient.class);
+    private final FawryPaymentService fawryPayments = mock(FawryPaymentService.class);
     private TopUpPaymentService service;
 
     private final PortalSessionUser user = PortalSessionUser.builder().userId(7).agencyCode("AG1")
@@ -54,7 +60,7 @@ class TopUpPaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TopUpPaymentService(ledger, mock(AttachmentStore.class), mpgs, mock(FawryClient.class),
+        service = new TopUpPaymentService(ledger, mock(AttachmentStore.class), mpgs, fawry, fawryPayments,
                 mock(PaymentGatewayProperties.class), mock(MailService.class), repository, mock(SystemSettingService.class),
                 new PortalProperties("https://portal.example", "https://assets", null, null),
                 new WebProperties(List.of("https://portal.example"), "X-Correlation-Id"), paymentModes);
@@ -84,6 +90,23 @@ class TopUpPaymentServiceTest {
 
         verify(ledger, never()).start(any(), anyDouble(), anyDouble(), any(), anyInt(), any(), any(), any(), any());
         verify(mpgs, never()).createSession(any(), anyBoolean(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aFawryCallbackIsCheckedWithFawry() {
+        FawryPayment payment = new FawryPayment(1, "UUID==", 7, "AG1", "REF-TR1", "REF-TOP-F1", 1000, "PAYMENT_PENDING", "963");
+        FawryClient.Status paid = new FawryClient.Status(true, "PAID", new BigDecimal("1000.00"), "963", null);
+        when(fawryPayments.findByMerchantReference("UUID==")).thenReturn(Optional.of(payment));
+        when(fawry.status("UUID==")).thenReturn(paid);
+
+        for (FawryCallback wrong : List.of(new FawryCallback("OTHER==", "963", "PAID", 1000.0, "s"),
+                new FawryCallback("UUID==", "964", "PAID", 1000.0, "s"))) {
+            assertThatThrownBy(() -> service.fawryCallback(wrong)).isInstanceOf(LegacyApiException.class);
+        }
+        verify(fawryPayments, never()).settle(any(), any());
+
+        service.fawryCallback(new FawryCallback("UUID==", "963", "PAID", 1000.0, "s"));
+        verify(fawryPayments).settle(payment, paid);
     }
 
     @Test

@@ -85,16 +85,11 @@ public class TopUpLedger {
 
     /**
      * Records the outcome: top-up, invoice, order and transaction statuses (2 = success, 4 = failed, approval
-     * pending), and on success the wallet audit entry and the advance-credit row finance approves.
+     * pending), and on success the wallet audit entry and the advance-credit row finance approves. A Fawry payment is
+     * finished by {@code FawryPaymentService}.
      */
     public void finish(PortalSessionUser user, TopUp topUp, boolean success, int paymentMode, String bankRefNo,
                        String paymentType, int financeStatus) {
-        finish(user, topUp, success, paymentMode, bankRefNo, paymentType, financeStatus, true);
-    }
-
-    /** Same; {@code advanceCredit} false when the advance-credit row already exists (Fawry writes it up front). */
-    public void finish(PortalSessionUser user, TopUp topUp, boolean success, int paymentMode, String bankRefNo,
-                       String paymentType, int financeStatus, boolean advanceCredit) {
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         String status = success ? "2" : "4";
         repository.updateTopUpStatus(status, topUp.transactionId(), now, user.getUserId(), topUp.topUpId());
@@ -108,9 +103,6 @@ public class TopUpLedger {
             return;
         }
         recordWalletAudit(user, topUp, paymentMode);
-        if (!advanceCredit) {
-            return;
-        }
         repository.insertAdvanceCredit(topUp.tpRefNo(), user.getAgencyCode(), topUp.amount(), now,
                 String.valueOf(user.getUserId()), paymentMode == 1 ? "C" : "A", bankRefNo, paymentType, financeStatus);
     }

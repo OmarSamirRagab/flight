@@ -8,7 +8,6 @@ import com.odeysys.portal.auth.model.PortalSessionUser;
 import com.odeysys.portal.config.PortalProperties;
 import com.odeysys.common.file.AttachmentStore;
 import com.odeysys.portal.financial.service.PaymentModePolicy;
-import com.odeysys.portal.topup.client.FawryClient;
 import com.odeysys.portal.topup.client.MpgsClient;
 import com.odeysys.portal.topup.client.PaymentGatewayProperties;
 import com.odeysys.portal.topup.dto.CardRequest;
@@ -18,10 +17,12 @@ import com.odeysys.portal.topup.dto.FawryRequest;
 import com.odeysys.portal.topup.dto.FawryResult;
 import com.odeysys.portal.topup.dto.GatewaySession;
 import com.odeysys.portal.topup.dto.PaymentResult;
+import com.odeysys.common.topup.client.FawryClient;
+import com.odeysys.common.topup.model.FawryPayment;
 import com.odeysys.common.topup.model.StoredTopUp;
 import com.odeysys.common.topup.model.TopUp;
+import com.odeysys.common.topup.service.FawryPaymentService;
 import com.odeysys.portal.topup.repository.TopUpPaymentRepository;
-import com.odeysys.portal.topup.repository.TopUpPaymentRepository.FawryPayment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -75,6 +76,7 @@ public class TopUpPaymentService {
     private final AttachmentStore attachments;
     private final MpgsClient mpgs;
     private final FawryClient fawry;
+    private final FawryPaymentService fawryPayments;
     private final PaymentGatewayProperties gatewayProperties;
     private final MailService mail;
     private final TopUpPaymentRepository repository;
@@ -205,31 +207,13 @@ public class TopUpPaymentService {
     }
 
     /** Fawry reports a payment. Trusted only after Fawry's own status says PAID for the stored amount. */
-    @Transactional
     public void fawryCallback(FawryCallback callback) {
-        FawryPayment payment = repository.findFawryPayment(callback.merchantRefNumber())
+        FawryPayment payment = fawryPayments.findByMerchantReference(callback.merchantRefNumber())
                 .orElseThrow(() -> LegacyApiException.badRequest("No payment Found !"));
         if (!payment.reference().equals(callback.fawryRefNumber())) {
             throw LegacyApiException.badRequest("Your Request is not valid !");
         }
-        FawryClient.Status status = fawry.status(callback.merchantRefNumber());
-        boolean paid = status.known() && "PAID".equalsIgnoreCase(status.orderStatus())
-                && status.paymentAmount() != null
-                && status.paymentAmount().compareTo(BigDecimal.valueOf(payment.amount()).setScale(2, RoundingMode.HALF_UP)) == 0;
-        if (!paid || "PAID".equals(payment.status())) {
-            return;
-        }
-        StoredTopUp stored = ledger.findByTransactionId(payment.agencyCode(), payment.transactionId()).orElse(null);
-        if (stored == null || !ledger.claim(stored.topUp().transactionPk(), TopUpLedger.PAYMENT_INITIATED,
-                TopUpLedger.PAYMENT_SUCCESS)) {
-            return;
-        }
-        PortalSessionUser owner = PortalSessionUser.builder().userId(payment.userId()).agencyCode(payment.agencyCode())
-                .userType(3).roundUpStatus(1).actualDecimalCount(2).products(List.of()).build();
-        ledger.finish(owner, stored.topUp(), true, 0, null, null, 0, false);
-        // The advance credit was written at request time (status 6 = payment pending): now ready for approval.
-        repository.releaseFawryAdvanceCredit(payment.tpRefNo());
-        repository.markOnlinePaymentPaid(Timestamp.valueOf(LocalDateTime.now()), payment.id());
+        fawryPayments.settle(payment, fawry.status(callback.merchantRefNumber()));
     }
 
     public static class FawryException extends RuntimeException {

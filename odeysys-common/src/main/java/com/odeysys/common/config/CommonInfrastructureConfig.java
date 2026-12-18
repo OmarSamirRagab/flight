@@ -3,6 +3,7 @@ package com.odeysys.common.config;
 import com.odeysys.common.messaging.client.NdcMessagingProperties;
 import com.odeysys.common.security.LoginAttemptProperties;
 import com.odeysys.common.web.CorrelationIdFilter;
+import com.odeysys.common.topup.client.FawryProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +20,8 @@ import java.util.List;
 
 /** Infrastructure beans every Odeysys app needs, whatever its controllers. */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({WebProperties.class, LoginAttemptProperties.class, NdcMessagingProperties.class})
+@EnableConfigurationProperties({WebProperties.class, LoginAttemptProperties.class, NdcMessagingProperties.class,
+        FawryProperties.class})
 public class CommonInfrastructureConfig {
 
     /** Same algorithm and strength (10) as the legacy bCryptPasswordEncoder bean, so existing hashes verify. */

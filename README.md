@@ -168,7 +168,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Agency categories (`/Admin2/orgcategories`) | `GET` (search), `GET unassigned-attributes`, `GET {id}`, `POST`, `PUT {id}`, `PATCH {id}/status?status` |
 | Agency assignment (`/Admin2/agency-assignment`) | `GET` (search), `GET {id}?fullData`, `GET export?categoryIds` (.xls), `POST`, `PUT {id}/overwrite`, `PATCH {id}/assign`, `PATCH {id}/unassign`, `PATCH {id}/status?status` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
-| Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
+| Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject), `POST check-status` (Fawry) |
 | Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment`, `POST financeReport`, `POST downloadFinanceReport` (.csv in a zip), `POST agency-wallet`, `POST download-agency-wallet-report-excel`, `GET wallet-history-report`, `GET wallet-history-report/download`, `GET /`, `POST AR-ledger`, `POST download-AR-ledger-report-excel` (.xlsx) ( each spreadsheet holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
@@ -289,8 +289,14 @@ agency or branch is 409 unless the first was rejected (a double click made two i
 or an agency not of that branch, is 403 (legacy 409); an amount of 0 or less, or a missing or unknown payment type, is 400
 (legacy saved or failed with 500). Not ported: the two legacy mails of a new top-up ("Approve Top UP" with the receipt to
 finance, and the creation mail); the receipt is stored under `<store path>TopUp/<yyyy>/<MM>/<order id>/` with its upload
-name. Needs `BOOKING_REF_PREFIX`, the same as the portal. Not ported yet: `check-status` (Fawry) and
-the receipt endpoints (`receipt/read`, `downloadReceiptExcel`, `downloadReceiptsExcel`), which no released frontend calls.
+name. Needs `BOOKING_REF_PREFIX`, the same as the portal. `check-status` asks Fawry about a pending payment and records it
+with the code of the portal's Fawry callback (`common.topup`): a paid one waits for approval, an expired one gets status 7.
+It is recorded once, also when the callback comes at the same time (legacy could do it twice), and only when Fawry reports
+the top-up's amount, else 409 (legacy did not compare). The agency and its user are read from the stored payment, not from
+the request; a top-up of another branch is 404, and Fawry's own error or no answer is 400. The legacy mail to the agency is
+not sent, as after the portal's callback. Needs `FAWRY_MERCHANT_CODE`, `FAWRY_SECURE_KEY` and `FAWRY_STATUS_URL`, the same
+as the portal; without them only this check fails. Not ported yet: the receipt endpoints (`receipt/read`,
+`downloadReceiptExcel`, `downloadReceiptsExcel`), which no released frontend calls.
 Reports (total due, statement, sales, bookings): the rows of every agency of the branches (agency id -11), of the agencies chosen,
 or with no agency the branches' own; same rows, amounts and spreadsheets as legacy. Who may ask for what follows legacy
 `OrganizationScopeService` (which legacy applied to the sales report only): user types 1, 2, 5 and 9 any branch; 4, 6, 7
