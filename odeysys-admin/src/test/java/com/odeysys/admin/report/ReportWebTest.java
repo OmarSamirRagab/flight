@@ -7,7 +7,10 @@ import com.odeysys.admin.report.controller.ReportController;
 import com.odeysys.admin.report.dto.AgencyCategory;
 import com.odeysys.admin.report.dto.AgencyWalletRow;
 import com.odeysys.admin.report.dto.FinanceReportRow;
+import com.odeysys.admin.report.dto.LedgerRow;
 import com.odeysys.admin.report.dto.PnrHistoryRow;
+import com.odeysys.admin.report.service.LedgerService;
+import com.odeysys.common.error.legacy.LegacyMessageException;
 import com.odeysys.admin.report.dto.WalletHistoryRow;
 import com.odeysys.admin.report.service.WalletHistoryService;
 import com.odeysys.admin.report.service.PnrHistoryService;
@@ -138,6 +141,9 @@ class ReportWebTest {
     private WalletHistoryService walletHistory;
 
     @MockitoBean
+    private LedgerService ledger;
+
+    @MockitoBean
     private AgencyCategoryService categories;
 
     @MockitoBean
@@ -161,7 +167,7 @@ class ReportWebTest {
         mvc.perform(json(post(PATH + "/total-due-report"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         mvc.perform(json(post(PATH + "/download-totalDueReportExcel"), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         for (String path : List.of("/statement-report", "/download-statementReportExcel", "/sales-report",
-                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport", "/transfer-pnr", "/transfer-pnr/export", "/financeReport", "/downloadFinanceReport", "/agency-wallet", "/download-agency-wallet-report-excel")) {
+                "/download-excel-sales-report", "/bookReport", "/downloadBookingReport", "/sync-pnr-report", "/download-sync-pnr-report-excel", "/quotationReport", "/downloadQuotationReport", "/transfer-pnr", "/transfer-pnr/export", "/financeReport", "/downloadFinanceReport", "/agency-wallet", "/download-agency-wallet-report-excel", "/AR-ledger", "/download-AR-ledger-report-excel")) {
             mvc.perform(json(post(PATH + path), TOTAL_DUE)).andExpect(status().isTemporaryRedirect());
         }
         mvc.perform(get(PATH + "/release-pnr-report?releasedPNRFromDate=2026-01-01&releasedPNRToDate=2026-01-31"))
@@ -523,5 +529,31 @@ class ReportWebTest {
         mvc.perform(get(PATH + "/wallet-history-report/download" + query).session(session))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"walletHistory.xls\""));
+    }
+
+    @Test
+    void searchesAndDownloadsTheLedger() throws Exception {
+        MockHttpSession session = loggedIn();
+        String body = "{\"branchId\":10,\"agencyId\":null,\"invoiceFromDate\":\"2026-01-01\",\"invoiceToDate\":\"2026-01-31\"}";
+        when(ledger.search(any(), any(), eq(1), eq(10))).thenReturn(new PaginatedResponse<>(List.of(new LedgerRow(
+                "2026-01-10 10:22:33", "AGN11", "Nile", "P1", "A1", "FB1", "Amadeus", "IATA", "ORD1", "Flight",
+                new java.math.BigDecimal("250.500"), new java.math.BigDecimal("0.000"), new java.math.BigDecimal("-1750.500"),
+                "EGP", List.of("JOHN SMITH", "JANE SMITH"), List.of())), 2));
+        mvc.perform(json(post(PATH + "/AR-ledger?size=10&page=1"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("{\"payload\":[{\"creationTime\":\"2026-01-10 10:22:33\",\"organizationId\":\"AGN11\","
+                        + "\"organizationName\":\"Nile\",\"spPnr\":\"P1\",\"airlinePnr\":\"A1\",\"bookingReference\":\"FB1\","
+                        + "\"supplierName\":\"Amadeus\",\"iataName\":\"IATA\",\"orderId\":\"ORD1\",\"type\":\"Flight\","
+                        + "\"creditAmount\":250.500,\"debitAmount\":0.000,\"runningBalance\":-1750.500,\"currency\":\"EGP\","
+                        + "\"passengers\":[\"JOHN SMITH\",\"JANE SMITH\"],\"tickets\":[]}],\"total\":2}"));
+        when(ledger.search(any(), any(), eq(0), eq(10))).thenThrow(new LegacyMessageException(400, "Invalid pagination values."));
+        mvc.perform(json(post(PATH + "/AR-ledger?size=10&page=0"), body).session(session))
+                .andExpect(status().isBadRequest()).andExpect(content().string("{\"message\":\"Invalid pagination values.\"}"));
+        mvc.perform(json(post(PATH + "/AR-ledger"), "{\"invoiceFromDate\":\"2026-01-01\",\"invoiceToDate\":\"2026-01-31\"}")
+                .session(session)).andExpect(status().isBadRequest());
+        when(ledger.excel(any(), any())).thenReturn(new com.odeysys.common.excel.SimpleXlsx("x", "x", List.of("a"), List.of(10)));
+        mvc.perform(json(post(PATH + "/download-AR-ledger-report-excel"), body).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Ledger Report.xlsx\""));
     }
 }

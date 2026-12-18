@@ -162,7 +162,7 @@ Replaces `odeysysadmin-tt` (about 518 endpoints). Ported so far:
 | Lists of the agency form | `GET /Master2/Branch/{id}`, `GET /Master2/Branch/{code}/contacts`, `GET /Master2/Branch/mappingDetails?branchCode` (suppliers and accounts), `POST /Master2/state/search`, `GET /Master2/city/searchCity`, `GET /Admin2/lookup/paymentModes` |
 | Registration requests (`/Admin2/registrationRequest`) | `GET` (search), `GET {id}` (the start of the agency form), `PATCH approvalStatus/{id}` (1 in progress, 2 approved, 3 rejected) |
 | Top-ups (`/Admin2/topup`) | `POST /` (a cash top-up for an agency or branch), `POST search`, `POST downloadSearchResult` (.xls), `GET payment-methods`, `GET status-list`, `PUT action` (1 approve, 2 reject) |
-| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment`, `POST financeReport`, `POST downloadFinanceReport` (.csv in a zip), `POST agency-wallet`, `POST download-agency-wallet-report-excel`, `GET wallet-history-report`, `GET wallet-history-report/download`, `GET /` ( each spreadsheet holds every row) |
+| Reports (`/Admin2/reports`) | `POST total-due-report`, `POST download-totalDueReportExcel`, `POST statement-report`, `POST download-statementReportExcel`, `POST sales-report`, `POST download-excel-sales-report`, `POST bookReport`, `POST downloadBookingReport`, `POST sync-pnr-report`, `POST download-sync-pnr-report-excel`, `GET release-pnr-report`, `GET release-pnr-report/export`, `POST quotationReport`, `POST downloadQuotationReport`, `POST transfer-pnr`, `POST transfer-pnr/export`, `GET daily-sales-report`, `GET daily-sales-report/export` (.xlsx), `GET agency-assigment`, `POST financeReport`, `POST downloadFinanceReport` (.csv in a zip), `POST agency-wallet`, `POST download-agency-wallet-report-excel`, `GET wallet-history-report`, `GET wallet-history-report/download`, `GET /`, `POST AR-ledger`, `POST download-AR-ledger-report-excel` (.xlsx) ( each spreadsheet holds every row) |
 | Files | `POST /file/upload` (the uuid a form sends back), `GET /download?url=` (logged-in users only) |
 
 Environment: the same `DB_*`, `REDIS_*`, `LOGIN_*` (the failed-login counter in Redis is shared with the portal and
@@ -325,6 +325,13 @@ milliseconds and an empty page as `{"payload":null,"total":0}`, as legacy. Diffe
 other reports (an agency under its branch; legacy did not check it); a day that is not yyyy-MM-dd is 400 and a database
 error is 500 (legacy hid both behind an empty page); page 0 or less is the first page. `GET /Admin2/reports/` answers
 200 with no body, as legacy, without filling the session values legacy set (no API reads them).
+AR ledger: legacy's checks and messages (400 `{"message": ...}`), then legacy's procedures as legacy called them (they only
+write temporary tables): `AR_LEDGER_REPORT` for a branch or an agency, `GET_ALL_TRANSACTIONS_PER_BRANCH` for every agency
+of a branch (5 days at most), `GET_ALL_TRANSACTIONS_ALL_ORGANIZATIONS` for branch -11 (1 day). The last two are not in
+legacy's repository, only in the database. Differences: scoped like the other reports (legacy did not check), so branch
+-11 is 403 for users limited to branches; passengers and tickets are empty lists when the procedure has no such columns,
+as the last two on the local database (legacy's mapper reads them by name, so it would fail with 500); an organization
+without users is found (legacy 400); other failures have the usual 500 body (legacy's was empty).
 Stored files (portal too): a file never replaces another one with the same name, it gets a suffix (legacy replaced it).
 As in legacy, any logged-in admin user may call these endpoints: the screen rights are enforced by the frontend only.
 

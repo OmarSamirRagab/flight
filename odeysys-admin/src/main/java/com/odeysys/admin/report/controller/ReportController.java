@@ -9,6 +9,8 @@ import com.odeysys.admin.report.dto.BookingReportRow;
 import com.odeysys.admin.report.dto.DailySalesRow;
 import com.odeysys.admin.report.dto.FinanceReportRequest;
 import com.odeysys.admin.report.dto.FinanceReportRow;
+import com.odeysys.admin.report.dto.LedgerRequest;
+import com.odeysys.admin.report.dto.LedgerRow;
 import com.odeysys.admin.report.dto.QuotationReportRequest;
 import com.odeysys.admin.report.dto.QuotationReportRow;
 import com.odeysys.admin.report.dto.ReleasedPnrRow;
@@ -28,6 +30,7 @@ import com.odeysys.admin.report.service.AgencyWalletService;
 import com.odeysys.admin.report.service.BookingReportService;
 import com.odeysys.admin.report.service.DailySalesService;
 import com.odeysys.admin.report.service.FinanceReportService;
+import com.odeysys.admin.report.service.LedgerService;
 import com.odeysys.admin.report.service.QuotationReportService;
 import com.odeysys.admin.report.service.ReleasedPnrService;
 import com.odeysys.admin.report.service.SalesService;
@@ -69,6 +72,7 @@ public class ReportController {
     private final FinanceReportService finance;
     private final AgencyWalletService wallets;
     private final WalletHistoryService walletHistory;
+    private final LedgerService ledger;
 
     @PostMapping("/total-due-report")
     public PaginatedResponse<TotalDueRow> totalDue(@AuthenticationPrincipal AdminSessionUser user,
@@ -266,5 +270,19 @@ public class ReportController {
                                       @RequestParam("invoice-from-date") String fromDate,
                                       @RequestParam("invoice-to-date") String toDate, HttpServletResponse response) {
         walletHistory.excel(user, groupId, fromDate, toDate).writeTo(response, "walletHistory.xls");
+    }
+
+    @PostMapping("/AR-ledger")
+    public PaginatedResponse<LedgerRow> ledger(@AuthenticationPrincipal AdminSessionUser user,
+                                               @RequestBody @Valid LedgerRequest request,
+                                               @RequestParam(required = false) Integer page,
+                                               @RequestParam(required = false) Integer size) {
+        return ledger.search(user, request, page, size);
+    }
+
+    @PostMapping("/download-AR-ledger-report-excel")
+    public void downloadLedger(@AuthenticationPrincipal AdminSessionUser user, @RequestBody @Valid LedgerRequest request,
+                               HttpServletResponse response) {
+        ledger.excel(user, request).writeTo(response, "Ledger Report.xlsx");
     }
 }
